@@ -1,0 +1,19 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-conclusion.html 
+keywords: conclusion, starburst, storagegrid 
+summary: 关于在 NetApp StorageGRID 上使用 Starburst 的最佳实践指南总结。 
+---
+= 结束语
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+StorageGRID 为 Starburst lakehouse 提供了三种功能，可满足客户的要求。ILM 可以降低容量成本并保护数据，而无需团队管理放置。对象锁定可确保黄金副本免遭删除和覆盖。全局命名空间允许每个站点和每个引擎通过一个端点使用一个表，而无需协调副本。
+
+最重要的决策是在首次加载之前做出的：ILM 策略、对象锁定及其模式、一致性级别和每个引擎的标识。设计决策给出了各项设置、使用时机、原因以及各自的权衡。按结果分类的设计指导将步骤按风险、正常运行时间、规模、性能和实施速度进行分组，而规模调整和扩展指导则提供了规模调整输入和测量的起点。附录 A 给出了其背后的实验室结果。

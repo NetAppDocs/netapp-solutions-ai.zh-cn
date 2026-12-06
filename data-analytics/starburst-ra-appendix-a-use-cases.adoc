@@ -1,0 +1,533 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-appendix-a-use-cases.html 
+keywords: use cases, test results, data mesh, data federation, multi-engine, lakeops, gpu, starburst, storagegrid 
+summary: 建议背后的证据，五个用例及其目标、设计条件、部署过程和结果。 
+---
+= 附录 A. 支持证据：用例和测试结果
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+本附录包含建议背后的证据。五个用例中的每一个都有其目标、设计条件、部署过程和结果，以及每个结果对您的意义。
+
+
+
+[[data-mesh-with-netapp-storagegrid-global-namespace-and-ilm-policy]]
+== 使用 NetApp StorageGRID 全局命名空间和 ILM 策略的数据网格
+
+*用例：*数据网格允许每个业务域拥有其数据，并将其作为其他域可以查找和查询的产品发布。风险在于，每个使用者都会构建自己的副本，这会增加数据移动、操作工作和不一致的数据。在此用例中，一个团队（贷款）将一个 Iceberg 表 mesh.lending.loan_portfolio 发布到一个 StorageGRID 存储桶 sbntapmesh。该存储桶跨越三个站点，具有一个名称和一个端点。第二个团队（批发贷款分析师）在共享的 Starburst 目录中找到该表，并对其进行实时查询。第三个团队（零售）在获得访问权限之前什么也看不到。没有人制作副本。
+
+两种控制机制协同工作。Starburst 决定谁可以读取该表，而 StorageGRID ILM 决定文件的存放位置。小型元数据文件在三个站点中的每个站点都保留一个完整副本，而大型数据文件则跨站点使用 2{plus}1 纠删码。治理和放置是分开的，您可以看到这两者：Starburst 显示谁可以读取，Grid Manager 显示每个文件的存放位置。
+
+下图显示了生产者、两个消费者团队、Starburst Enterprise、共享目录和三站点 StorageGRID 网格。
+
+.数据网格：一个 StorageGRID 存储桶中的一个受管表，由被授予访问权限的团队就地读取。
+image::starburst-ra-data-mesh.png[数据网格架构：批发贷款分析师和零售分析师将 SQL 发送到 Starburst Enterprise；访问授权允许批发角色读取 mesh.lending.loan_portfolio，且不授予零售角色访问权限；Starburst 通过三站点 NetApp StorageGRID 网格的一个 S3 端点读取存储桶 sbntapmesh，其 ILM 策略保留三份元数据文件副本，并对大型数据文件进行 2&#43;1 纠删编码。]
+
+
+
+[[goals]]
+=== 目标
+
+* 将域表作为受管理的数据产品发布一次，没有重复的数据集市。
+* 仅让合适的团队阅读，将访问权限授予工作角色，而不是个人。
+* 保持用户只读，因此广泛共享不会带来意外更改的风险。
+* 按规则放置文件：元数据用于快速规划和站点丢失安全性，批量数据用于降低容量成本。
+* 为每个站点提供一个存储桶名称和一个路径，无需协调每个站点的副本。
+
+
+
+
+[[conditions-the-solution-is-designed-for]]
+=== 解决方案所针对的条件
+
+* 生产者团队和消费者团队共享一个 Starburst 平台和一个 StorageGRID 网格。
+* 网格有三个站点，存储池为 dc1、dc2 和 dc3。存储桶使用强全局一致性级别，因此所有站点在确认写入之前都会达成一致。此级别需要每个站点都可访问，因此在站点中断期间写入可能会失败。
+* ILM 策略在第一次加载之前就已到位，元数据规则在数据规则之前。超过 1 MB 的数据文件采用纠删码，较小的文件保留三个完整副本。
+* 访问由 Starburst 角色控制，表授权在 Starburst Web UI 或 REST API 中进行。
+* 测试表很小：一个 12.48 MB 的数据文件中有 1,500,000 行。
+
+
+
+
+[[deployment-procedure]]
+=== 部署过程
+
+这些步骤位于部署过程部分。顺序很重要，因为 ILM 在写入对象时会放置对象。
+
+. 确认网格目录使用 Glue API 元存储和 StorageGRID S3 端点。
+. 在 Tenant Manager 中创建存储桶 sbntapmesh，并将其一致性级别设置为 strong-global。
+. 在 Grid Manager 中创建三个 ILM 规则（iceberg-metadata、iceberg-data、iceberg-default），全部使用 Dual commit，然后按此顺序创建策略 iceberg-policy。在加载任何数据之前，对其进行模拟、激活，并在存储桶上设置策略标签 iceberg。
+. 运行预检查：将 2 MB 对象放入 sbntapmesh 中的 /data/ key，并确认网格接受它。
+. 贷款团队创建架构和表，并加载 1,500,000 行，使用 INSERT ……SELECT。
+. 创建角色 wholesale_lending_analyst 和 retail_analyst，并在 Starburst Web UI 或 REST API 中将该表的 SELECT 和 SHOW 权限授予 wholesale 角色。
+. 验证访问（分析师查询，零售角色被拒绝，INSERT 和 DROP 被拒绝）和放置（元数据副本，纠删码数据文件，来自每个站点端点的相同对象）。
+
+
+
+
+[[results]]
+=== 结果
+
+下表列出了我们提出的每个问题，我们发现了什么以及它对您意味着什么。
+
+[cols="25%,36%,39%"]
+|===
+| 我们想了解的信息 | 我们的发现 | 这对您意味着什么 
+
+
+| Starburst 可以将网格用作数据产品的一个共享副本吗？ | Starburst 创建了表并通过 StorageGRID 端点加载了 1,500,000 行。存储桶列表和 Starburst 自己的表格文件列表一致。 | 数据产品在您自己的 S3 存储上仅保留一份，Starburst 无需单独的数据集市即可为其提供服务。 
+
+
+| ILM 是否按照数据需要的方式放置文件？ | 在网格管理器（对象元数据查找）中，元数据文件和 .stats 文件各有三个副本，分别位于 dc1、dc2 和 dc3。一个 12.48 MB 的数据文件跨站点被纠删编码为 2{plus}1（配置文件 3sites-4plus2）。 | 每个站点都保存元数据，大型数据文件使用纠删码，而不是在每个站点保留完整副本。Grid Manager 显示任何对象的位置，因此您可以检查放置规则，而不是直接信任它。 
+
+
+| 我可以授予一个团队访问某个表的权限，并禁止其他团队访问吗？ | 在授权之前，未列出网格目录，并且 SELECT 被拒绝。在表级授权之后，批发分析师列出该表并计算出 1,500,000 行。零售角色被拒绝。 | 您可以在 Starburst 中为每个表和每个角色授予访问权限，因此您可以将数据产品发布到一个使用者组，而不会暴露网格的其余部分。 
+
+
+| 消费者会损坏共享副本吗？ | 分析师的 INSERT 和 DROP TABLE 均被拒绝，计数保持在 1,500,000。 | 只读消费者无法更改或删除数据产品，因此一个团队的错误不会影响其他团队。不要让消费者获取存储桶密钥，因为 Starburst 角色不适用于直接 S3 访问。 
+
+
+| 不同站点的客户端可以使用同一个存储桶名称吗？ | 来自两个站点端点的一个元数据对象的 head-object 调用返回了相同的大小（3,802 B）和相同的 ETag。 | 不同站点的客户端使用一个存储桶名称并获取相同的对象，因此没有要保持同步的每个站点的表副本。 
+|===
+
+
+[[data-federation-in-risk-analytics-with-storagegrid]]
+== 使用 StorageGRID 进行风险分析中的数据联合
+
+*用例。*风险分析需要将历史数据湖数据与实时参考源结合在一起。将两者复制到一个数据仓库中会增加 ETL 作业和延迟，并导致数据不一致。在此用例中，风险团队将 1,000,000 个信用风险敞口作为 Iceberg 表保存在 StorageGRID 存储桶 risk-golden 中。Starburst 在一个 SQL 语句中将该表与实时 PostgreSQL 表连接起来，而无需进行 ETL 或复制。
+
+*两个安全规则。*risk-golden 上的 Object Lock 可阻止表文件被删除或覆盖。一个单独的未锁定存储桶 risk-branch 允许其他团队在不触及黄金数据的情况下处理副本。
+
+.数据联邦：一个 SQL 查询将 StorageGRID 上锁定的 Iceberg 风险数据与实时 PostgreSQL 表联接起来。
+image::starburst-ra-data-federation.png[数据联邦：风险分析师向 Starburst Enterprise 发送一个 SQL 查询，该查询将 Iceberg 表 mesh.risk.exposures（StorageGRID 上 Object Lock 存储分段 risk-golden 中的 1,000,000 行）与通过只读角色 starburst_ro 读取的实时 PostgreSQL 表 account_mapping 连接起来；工作副本转到未锁定的存储分段 risk-branch。]
+
+
+
+[[goals]]
+=== 目标
+
+* 将 StorageGRID 上的历史风险数据与实时 PostgreSQL 表联接，无需 ETL 作业，也无需数据集市。
+* 让每个源过滤它擅长的内容，因此只有所需的行才会传输（下推）。
+* 防止删除或更改黄金数据，同时像任何其他表一样保持可查询性。
+* 为团队提供一个在不触及黄金数据的副本上进行实验的地方。
+
+
+
+
+[[conditions-the-solution-is-designed-for]]
+=== 解决方案所针对的条件
+
+* 风险团队、数据库所有者和分析师共享一个 Starburst 平台和一个 StorageGRID 网格。
+* 具有可创建对象锁存储桶和工作存储桶的租户的 StorageGRID 12.1 或更高版本。
+* Kubernetes 上的 Starburst Enterprise 2026.6.0 或更高版本，并在 StorageGRID 端点上使用 Iceberg 目录。
+* 通过只读角色访问的 PostgreSQL 源，因此数据库所有者保持完全控制。
+
+
+
+
+[[deployment-procedure]]
+=== 部署过程
+
+步骤，按顺序。顺序很重要。
+
+. 使用 Object Lock 创建 bucket risk-golden，并在加载任何数据之前设置默认保留（Governance，1 天）。
+. 在 PostgreSQL 中，创建只读角色 starburst_ro，以便数据库所有者决定 Starburst 可以读取的内容。
+. 将 risk_pg 目录添加到 Starburst。
+. 创建 Iceberg 架构和表，并将 1,000,000 行加载到 risk-golden 中。
+. 运行联合连接，并使用针对每个源的查询进行交叉检查。
+. 阅读查询计划和 EXPLAIN ANALYZE 以查看下推。
+. 尝试删除锁定版本并缩短其保留时间。
+. 在未锁定的存储桶 risk-branch 中创建工作副本。
+
+
+
+
+[[results]]
+=== 结果
+
+下表列出了我们提出的每个问题，我们发现了什么以及它对您意味着什么。
+
+[cols="25%,36%,39%"]
+|===
+| 我们想了解的信息 | 我们的发现 | 这对您意味着什么 
+
+
+| 风险数据是否可以保存在 StorageGRID 上，并且仍然可以像任何其他来源一样进行查询？ | Starburst 创建了表，并通过 StorageGRID 端点将 1,000,000 行加载到 risk-golden 中。 | 风险数据以开放的 Iceberg 格式保存在您自己的 S3 存储中，Starburst 会在其所在位置读取它。 
+
+
+| 跨 Iceberg 和实时 PostgreSQL 表的联接是否正确？ | 一个语句返回 910,000 个联接行。90,000 个 Iceberg 行在 PostgreSQL 中没有帐户。计数和总和与独立的单源查询相匹配。 | 您可以从两个系统获得一个答案，没有 ETL 作业，也没有副本。使用单独的反连接来识别没有匹配帐户的 90,000 个敞口。 
+
+
+| 引擎是否将工作下推到每个源？ | 该过滤器在 PostgreSQL 中运行，它返回了 100,000 行中的 5,000 行。动态过滤器没有减少 Iceberg 扫描。 | 实时表上的过滤器会减少跨网络传输的数据量。预计 Iceberg 表将被全面扫描，这正是 StorageGRID 读取吞吐量至关重要的地方。 
+
+
+| 黄金数据可以擦除或重写吗？ | 删除锁定版本和缩短其保留时间都被拒绝（AccessDenied）。 | 在保留期间，普通凭据无法擦除或重写黄金副本。只有具有治理绕过权限的用户才能覆盖它，合规模式不允许覆盖。 
+
+
+| 其他团队可以在不触及黄金数据的情况下工作吗？ | CTAS（CREATE TABLE AS SELECT）复制了具有相同总和的 1,000,000 行。INSERT、UPDATE 和 DELETE 在 risk-branch 的副本上执行，而黄金表保持不变。 | 团队在解锁的存储桶中构建和更改自己的表，而锁定的黄金表始终是单一事实来源。 
+|===
+
+
+[[multi-engine-access-to-one-iceberg-data-copy]]
+== 多引擎访问一个 Iceberg 数据副本
+
+*用例。*团队希望为每个作业（SQL、批处理、流式传输）选择最佳引擎，而无需为每个作业保留单独的数据副本。在此用例中，一个 Iceberg 表 mx.events 位于一个 StorageGRID 存储桶 mx-iceberg 中。Starburst（SQL 分析）、Spark（批处理）和 Flink（流）都可以读取和写入它。
+
+*按引擎身份。*每个引擎都有自己的 StorageGRID 身份。身份密钥本身无法在 S3 上执行任何操作。它只能调用 STS AssumeRole 来获取具有该引擎权限的短期会话。
+
+.多引擎访问：Starburst、Spark 和 Flink 在一个 StorageGRID 存储桶中使用一个 Iceberg 表，各自拥有自己的短期凭据。
+image::starburst-ra-multi-engine.png[多引擎访问：Starburst、Spark 和 Flink，每个都有自己的 StorageGRID 标识，通过一个 S3 和 STS 端点获得短暂的 STS 会话，并在存储桶 mx-iceberg 中读取和写入一个 Iceberg 表，并共享控制平面 Glue 目录、ILM 策略和记录每个引擎名称的审核日志。]
+
+
+
+[[goals]]
+=== 目标
+
+* 让每个引擎读取相同的表并得到相同的答案。
+* 提交后，使用一个快照历史记录使一个引擎的写入对其他引擎可见。
+* 在存储端限制每个引擎的读写权限，而不仅限于引擎内部。
+* 确保并发写入安全，不会丢失或重复行。
+* 将审核日志中的每个请求都归因于提出该请求的引擎。
+
+
+
+
+[[conditions-the-solution-is-designed-for]]
+=== 解决方案所针对的条件
+
+* Starburst、Spark 和 Flink 共享一个目录，即控制平面 Glue API，因此它们各自按名称查找表。
+* StorageGRID 在同一端点上响应 S3 和 STS，每个引擎具有一个身份和一个信任策略。
+* 该表在任何其他引擎写入之前，从一个引擎创建一次。
+
+
+
+
+[[deployment-procedure]]
+=== 部署过程
+
+步骤，按顺序。顺序很重要。
+
+. 在 StorageGRID 上创建存储分段 mx-iceberg、ILM 规则以及 5 个组中的 4 个用户。
+. 在操作引擎之前，使用 AWS CLI 验证权限和 STS。
+. 使用 Iceberg 和 S3 库构建 Spark 和 Flink 镜像。
+. 为每个身份创建一个 Starburst 目录。
+. 从 Starburst 创建此表格一次。
+. 将 Spark 和 Flink 附加到相同的目录，并检查相同的表和相同的答案。
+. 从每个引擎写入，并检查其他引擎是否可以看到提交。
+. 通过引擎测试权限并运行并发写入程序。
+. 读取审核日志，并检查每个请求是否都指定了其引擎。
+
+
+
+
+[[results]]
+=== 结果
+
+下表列出了测试显示的内容。每行仅限于运行的内容。
+
+[cols="25%,36%,39%"]
+|===
+| *我们想了解的信息* | *我们发现的内容* | *这对您意味着什么* 
+
+
+| 每个引擎都可以依赖一份表副本吗？ | Starburst、Spark 和 Flink 读取 mx.events（约 5,900 行），并从四个读取路径返回相同的计数和总和。 | 您可以添加或更改引擎，而无需复制数据或协调答案。 
+
+
+| 一个引擎的写入是否会到达其他引擎？ | 每个引擎在一个快照链和一个表前缀上写入，其他两个引擎读取它。提交在一个 18 秒的采样间隔内可见，这是一个上限。 | 不同引擎上的团队使用相同的当前数据，它们之间没有同步作业。 
+
+
+| 是否可以将每个引擎限制在其需要的范围内？ | 在所有五次调用中，仅密钥被拒绝。读取者无法写入，Flink 无法删除，并且在 mx-iceberg 存储桶之外的所有身份均被拒绝。 | StorageGRID 强制执行权限，因此一个引擎中的错误会留在该引擎的角色内。 
+
+
+| 并发写入操作是否能保持正确，我需要设置什么？ | 四个并行的 Starburst 插入操作运行，同时 Spark 和 Flink 也写入同一个表。当两个引擎在同一时刻提交时会发生冲突：第一个提交获胜，另一个被拒绝。每个引擎都自行重试，并且每次插入都成功了，没有丢失或重复的行，也没有分叉。失败的写入程序留下了未引用的元数据文件（一次运行中有 11 个）。 | 引擎不需要锁或自定义重试代码。当一个表上有多个写入器时，请提高表的提交重试次数（commit.retry.num-retries）。安排 remove_orphan_files 的保留时间长于最长的写入时间，因此它永远不会删除仍在进行中的提交的文件。 
+
+
+| 我们可以显示哪个引擎触及了数据吗？ | 在 mx-iceberg 的 StorageGRID 审计日志中，7,801 个请求分别归因于引擎，并记录了 AssumeRole 调用。被拒绝的请求不在日志中。 | 您可以回答审核员关于谁读取或写入数据的问题。被拒绝的尝试未出现在审核日志中，因此如果需要查看它们，请收集引擎日志。 
+|===
+
+
+[[table-maintenance-with-starburst-lakeops-on-storagegrid]]
+== 在 StorageGRID 上使用 Starburst LakeOps 进行表维护
+
+*用例。*Iceberg 表在小批量数据到达时会收集许多小文件，并在删除行时收集许多小的删除文件。小文件会减慢查询速度，而手动清理它们意味着需要编写和计划维护作业。在此用例中，Starburst LakeOps 负责运行维护。它将已注册的 Iceberg 表的小文件合并为较大的文件（压缩），并移除遗留的删除文件。它在保留在客户自己的网格上的 StorageGRID 存储上执行此操作。实验室测试在存储桶 lakeops-iceberg 中使用了两个表：lakeops.maint_test.compaction_target（包含 10 个单行插入）和 lakeops.maint_test.mixed_ops（包含 36 个插入和 4 个删除）。
+
+*单独的测试设置。*LakeOps 在 Starburst Enterprise 上其自己的命名空间 lakeops 中运行。LakeOps 门户、其 PostgreSQL 数据库、LakeOps 服务和目录 Starburst Enterprise 在那里运行。LakeOps 和目录 Starburst Enterprise 使用仅限于存储桶 lakeops-iceberg 的 StorageGRID 密钥。
+
+.表维护：LakeOps 使用受限于该存储桶的密钥压缩 StorageGRID 存储桶中的小 Iceberg 文件。
+image::starburst-ra-lakeops-maintenance.png[表维护：Starburst LakeOps（门户、协调器和两个工作节点，位于命名空间 lakeops 中）注册 Iceberg 目录，读取表元数据，并将 StorageGRID 存储桶 lakeops-iceberg 中的 10 个小数据文件压缩为 1 个，使用仅限于该存储桶的密钥；另一个存储桶被拒绝并提示 AccessDenied。]
+
+
+
+[[goals]]
+=== 目标
+
+* 自动将许多小 Iceberg 文件合并为较少的大文件，无需手动编写维护作业。
+* 使包含大量插入和删除操作的表保持紧凑，并删除压缩操作留下的删除文件。
+* 将数据保存在客户自己的 StorageGRID 存储中，保存在开放的 Iceberg 文件中。
+* 将维护服务可以访问的内容限制为一个存储桶。
+* 从一个门户管理目录和表维护。
+* 在不改变生产环境的情况下，在生产环境旁边进行测试。
+
+
+
+
+[[conditions-the-solution-is-designed-for]]
+=== 解决方案所针对的条件
+
+* 具有用于 LakeOps 的单独命名空间的 Kubernetes 集群，以及用于门户、LakeOps 服务和目录 Starburst Enterprise 的 Starburst Enterprise 2026.6.0 或更高版本。
+* 可以创建存储桶的 StorageGRID 12.1 或更高版本租户，以及策略仅限于该存储桶的用户。
+* 通过完整的群集内 DNS 名称到达彼此和 S3 端点的 Pod。在具有两个网络接口的实验室节点上，需要主机路由。
+* 这些表已在门户中注册以进行维护。测试的表很小：一个包含 10 个文件，每个文件一行，另一个在 36 次插入和 4 次删除后包含 565 行。
+
+
+
+
+[[deployment-procedure]]
+=== 部署过程
+
+步骤，按顺序。顺序很重要。
+
+. 请先检查集群和生产版本，只读。
+. 在 StorageGRID 中，创建存储桶 lakeops-iceberg、具有受其限制的策略的组以及用户和密钥。检查另一个存储桶是否被拒绝。
+. 将密钥存储在 lakeops 命名空间的 Kubernetes 密钥中，并为门户安装 PostgreSQL。
+. 安装门户（Starburst Enterprise）并检查其 livez 和 readyz 端点。
+. 安装 LakeOps（icehouse chart）：一个协调节点和两个工作节点。
+. 使用 catalog.management=LIVE 安装 Starburst Enterprise 目录，并在门户中将其注册为后端。
+. 如果节点有两个网络接口，则修复 Pod 到 Pod 的路由（完整 DNS 名称；实验室中的主机路由）。
+. 创建 Iceberg catalog lakeops 并在门户中注册以进行维护。
+. 创建表并逐一插入 10 行，从而生成 10 个数据文件。
+. 一起重新启动 LakeOps 协调器和工作节点，然后观察文件计数和协调器日志。
+. 检查压实后各行是否完好无损。
+. 创建第二个表，插入 5 个批次的 100 行和 20 个单行，并记录行数和文件。
+. 删除行并插入更多行，然后记录行数、总数和文件，包括位置删除文件。
+. 观察文件计数 12 分钟，然后同时重新启动协调器和工作节点，并检查行和文件。
+. 进行第二次重新启动，以便悬空删除清理操作移除残留的删除文件，并检查行和文件。
+
+
+
+
+[[results]]
+=== 结果
+
+下表列出了我们提出的每个问题，我们发现了什么以及它对您意味着什么。
+
+[cols="25%,36%,39%"]
+|===
+| 我们想了解的信息 | 我们的发现 | 这对您意味着什么 
+
+
+| 是否可以使用仅限于一个存储桶的密钥运行维护？ | 使用作用域键在 lakeops-iceberg 中成功执行了 Put、get 和 delete 操作。我们尝试的另一个存储桶返回了 AccessDenied。 | LakeOps 不需要全网格密钥。为其维护的存储桶提供密钥和策略，使其无法访问该策略之外的存储桶。 
+
+
+| LakeOps 是否正常启动并注册目录？ | 门户活动和就绪端点返回 200。门户、LakeOps 协调器、两个工作节点以及目录 Starburst Enterprise 均在 2026.6.0 或更高版本上运行。通过门户 API 注册 lakeops 目录返回 HTTP 201，并且 SHOW CATALOGS 列出了它。 | 设置是对您的 Iceberg 目录的一次注册调用，没有数据副本。 
+
+
+| 是否在不更改数据的情况下合并小文件？ | 十次单行插入生成了 10 个数据文件。重新启动后，有 1 个数据文件具有相同的 10 行，且 x 的总和为 45。协调器日志未显示任何拒绝存储的行。 | 来自涓滴插入或频繁加载的文件合并为一个，答案不变，仅使用范围键。 
+
+
+| 何时 LakeOps 拾取启动后加载的表？ | 规划器在首次看到表时，只会对其进行一次规划。在第二次测试中，在规划器启动后加载的表在 10 个文件处停留了 4 分钟，在 36 个数据文件和 12 个删除文件处停留了 12 分钟。重新启动后，它进行了压缩。 | 加载新表后，一起重新启动 LakeOps 协调器和工作节点。将其放在 load runbook 中，否则表将保留其小文件。 
+
+
+| 它能否处理混合了 inserts 和 DELETE 语句的表？ | mixed_ops （25 个插入，3 个删除，另外 11 个插入和另外 1 个删除）有 36 个数据文件，12 个删除文件和 565 行。重新启动后，它有 1 个数据文件，具有相同的 565 行，sum(val) 27,940，sum(id) 694,140 和相同的按组拆分，并且删除的行未被带入新文件。剩余 10 个删除文件，第二次重新启动将其删除（delete_files_removed=10）。在两次重新启动之间的 9 分钟内，该清理操作没有再次自行运行。 | 压缩可确保具有行级删除的表上的结果正确。清除删除文件需要两遍操作，因此请在维护后检查删除文件计数，如果仍有剩余，请再次运行。 
+|===
+*LakeOps 门户显示的内容。*表格的门户页面报告了 LakeOps 对其执行的操作，下面的两个图显示了两个测试表。对于 compaction_target，页面显示10个压缩文件、1个当前数据文件、0个删除文件和0个错误；压缩删除了10个文件并添加了1个。对于 mixed_ops，它显示了36个压缩文件、1个当前数据文件、565条记录和0个错误；压缩删除了36个文件并添加了1个。页面仍然列出了10个删除文件，即压缩后剩下的10个文件，悬空删除清理在第二次重新启动后删除了这些文件。这两个页面还列出了快照过期、清单文件重写和孤立文件删除；测试没有检查其结果。
+
+.LakeOps 门户，compaction_target 表：10 个数据文件压缩为 1 个，无错误。
+image::starburst-ra-lakeops-portal-compaction-target.png[表 compaction_target 的 LakeOps 门户页面：表大小 276 B，记录数 10，过去 30 天内压缩了 10 个文件，回收了 0 B 存储，0 个错误；1 个当前数据文件，0 个删除文件，3 个快照；压缩删除了 10 个文件并添加了 1 个；列出了快照过期、清单文件重写和孤立文件删除；图表显示压缩了 10 个数据文件]
+
+.LakeOps 门户，mixed_ops 表：36 个文件压缩为 1 个数据文件，无错误。
+image::starburst-ra-lakeops-portal-mixed-ops.png[表 mixed_ops 的 LakeOps 门户页面：表大小 13.8 kB，记录数 565，过去 30 天内压缩了 36 个文件，回收了 0 B 存储空间，0 个错误；1 个当前数据文件，10 个删除文件，3 个快照；压缩删除了 36 个文件并添加了 1 个文件；列出了快照过期、清单文件重写和孤立文件删除；图表显示压缩了 36 个数据文件以及压缩的删除文件]
+
+
+
+[[gpu-accelerated-sql-analytics-with-storagegrid]]
+== 使用 StorageGRID 进行 GPU 加速的 SQL 分析
+
+*用例。*分析团队询问 GPU 是否能让数据湖仓上的 SQL 运行得更快，以及能快多少。此用例通过一项测试，针对 StorageGRID 中的 Iceberg 表进行了解答。该测试在比例因子为 100、200 和 300 的 TPC-H 上，比较了一个 CPU 工作节点和一个 NVIDIA A100 工作节点。它在 CPOC（客户概念验证）实验室的 RKE2 Kubernetes 集群上运行，并读取 StorageGRID 网格中的 Iceberg 表。DGX A100 作为带有污点的 GPU 节点加入集群。两个引擎均运行 Starburst Enterprise 2026.6.0。
+
+*GPU 测试（TPC-H）。*采用 GPU 执行的 Starburst Enterprise（配备 8 个 A100 40 GB GPU 的 NVIDIA DGX A100）和不带 GPU 的同一版本在 StorageGRID 中的相同 Iceberg 表上运行 22 个 TPC-H 查询。该测试在比例因子 100、200 和 300 下，使用一个查询流将一个 CPU worker 与一个 A100 worker 进行比较，并检查这两个引擎是否返回相同的结果。
+
+*GPU测试设置。*DGX A100（主机s5：2 AMD EPYC 7742，1 TiB内存，Ubuntu 24.04）作为带有污点的GPU节点加入了现有的RKE2集群。NVIDIA GPU Operator v26.7.2暴露了其8个GPU（已安装主机驱动程序580.159.03）。两个Starburst Enterprise版本并排运行：sep-cpu（Lenovo SR630节点s2上的一个worker，2个Xeon Gold 5218R，40核，755 GiB）和sep-gpu（s5上的一个worker和一个A100）。两者都通过Iceberg JDBC目录iceberg_nocache读取StorageGRID存储桶tpch-3tb-iceberg中的Iceberg表。一次运行一个版本。
+
+下图显示了运行 GPU 测试的 NetApp CPOC 环境的网络。Lenovo 服务器 s1 至 s4 和 DGX A100（s5）连接到数据/客户端网络（192.168.122.0/24，100 Gb），s1 至 s4 在 POC 网络（10.61.122.0/24）上也有管理链路。AFF A250 在数据/客户端网络上提供 NFS 服务。StorageGRID 节点连接到数据/客户端、网格（192.168.0.0/24）和管理（192.168.2.0/24）网络，S3 端点为 `+https://cpoccloud.com:10443/+`
+
+.CPOC 网络连接：四个网络上的服务器、DGX A100、AFF A250 和 StorageGRID 节点。
+image::starburst-ra-cpoc-network.png[运行GPU测试的 NetApp CPOC环境的网络连接，使用 NetApp 网络图标绘制。四个网络中的每一个都显示为交换机图标。POC网络（10.61.122.0/24，1 Gb）负责管理服务器s1至s4（Lenovo SR630，10.61.122.151至.154）和jumphost。DGX A100（s5）具有单独的1 Gb管理连接。数据/客户端网络（192.168.122.0/24，100 Gb）将s1连接到s4（192.168.122.151至.154）、DGX A100（192.168.122.158）、AFF A250（ONTAP 9.19.1，NFS）和StorageGRID节点。StorageGRID 12.1.0（租户POC5856，S3端点 `+https://cpoccloud.com:10443/+`）具有带有1.86 TB缓存的网关节点sg1200-1、管理节点sg1000-3、六个SGF6212和三个SGF6112全闪存存储节点。网格网络（192.168.0.0/24，100 Gb）和管理网络（192.168.2.0/24，100 Gb）连接StorageGRID节点。]
+
+.GPU 与 CPU 测试：一个 CPU worker 和一个 A100 worker，StorageGRID 上的 Iceberg 数据。
+image::starburst-ra-gpu-cpu-test-architecture.png[GPU 与 CPU 测试的架构：一个 RKE2 Kubernetes 集群。CPU 版本 sep-cpu 在节点 s2 上运行一个 worker（32 个 CPU 限制），协调器在 s1 上；GPU 版本 sep-gpu 在 DGX A100 节点 s5 上运行一个 worker pod，使用一个 A100 40 GB GPU，其他 7 个 GPU 空闲。两者都通过 Iceberg JDBC 目录读取 StorageGRID 存储桶 tpch-3tb-iceberg 中的 Iceberg 表（模式 tpch_sf100、tpch_sf200、tpch_sf300）；一次运行一个版本。]
+
+.测试 B：在相同的 Iceberg 表上，一个 CPU 工作节点对比一个 A100 工作节点。
+image::starburst-ra-gpu-cpu-one-query.png[一个查询在单工作节点比较中是如何运行的：协调器规划查询，然后由一个 CPU 工作节点（40 核节点上的 32 核 pod 限制，120 GB 查询内存）或一个 A100 工作节点（gpu_execution_enabled=true，GPU 内存池 38.87 GB）运行该查询。22 个查询时间的总和：CPU 在 sf100 下为 132 s，在 sf200 下为 262 s，在 sf300 下为 400 s；GPU 为 140 s、167 s 和 302 s。在任何一个引擎上都没有查询失败（在每个规模下 22 个查询中失败数为 0）。两者都读取 StorageGRID 上相同的 Iceberg 表。]
+
+
+
+[[goals]]
+=== 目标
+
+* 查找在 StorageGRID 中的相同 Iceberg 表上，GPU 加速的 Starburst 运行 TPC-H SQL 比仅使用 CPU 的 Starburst 更快的情况，以及没有更快的情况。
+* 在规模系数为 100、200 和 300 的情况下，使用一个查询流将一个 CPU worker 与一个 A100 worker 进行比较，以将引擎与集群大小区分开来。
+* 请检查两个引擎对每个都完成的查询返回相同的结果。
+* 记录每个引擎的故障及其原因。
+
+
+
+
+[[conditions-the-solution-is-designed-for]]
+=== 解决方案所针对的条件
+
+* Iceberg JDBC 目录的外部 PostgreSQL 数据库。
+* 具有 GPU 节点的 Kubernetes 集群：DGX A100 或带有 NVIDIA GPU 并在主机上安装了 NVIDIA 驱动程序的其他主机。
+* 带有设备插件的 NVIDIA GPU Operator（实验室中的 v26.7.2），以及节点标签和污点（实验室中的 starburst/pool=gpu 和 nvidia.com/gpu），因此只有 GPU 版本才能在那里运行。
+* GPU 节点与其他节点之间的 Pod 网络路径。
+* Starburst Enterprise 2026.6.0 映像的 Starburst 许可证和 Starburst 注册表访问权限。
+* 加载了 TPC-H 表的 Iceberg JDBC 目录和 StorageGRID 存储桶（tpch-3tb-iceberg）：比例因子 100、200 和 300。
+
+
+
+
+[[deployment-procedure]]
+=== 部署过程
+
+步骤，按顺序。顺序很重要。
+
+. 对于 GPU 测试，将 DGX A100 (s5) 作为带有 starburst/pool=gpu 标签和 taint nvidia.com/gpu=true:NoSchedule 的代理节点加入 RKE2 集群，并修复 s5 与其他节点之间的 pod 网络。
+. 使用 driver.enabled=false 和 toolkit.enabled=false（使用主机驱动程序和容器运行时）安装 NVIDIA GPU Operator v26.7.2，并检查 s5 是否提供 8 个 nvidia.com/gpu。
+. 使用 Iceberg JDBC 目录 iceberg_nocache，从相同的 Starburst Enterprise 2026.6.0 chart 和 values 安装 CPU 版本 sep-cpu（一个 worker，在 s2 上）和 GPU 版本 sep-gpu（一个 worker，在 s5 上有一个 A100）。
+. 打开 GPU 执行：在每个 GPU 会话中设置隐藏会话属性 gpu_execution_enabled=true。
+. 从 Starburst tpch 生成器使用 CREATE TABLE AS 加载 tpch_sf100、tpch_sf200 和 tpch_sf300，并将行计数与生成器进行比较。
+. 在每个版本上使用一个流，以比例因子 100（3 次运行）、200（2 次运行）和 300（2 次运行）运行 22 个查询，然后比较结果。
+
+
+
+
+[[results]]
+=== 结果
+
+*一个 CPU 工作节点对比一个 A100 工作节点（TPC-H，比例因子 100、200 和 300）。*该表列出了查询时间的总和。
+
+[cols="17%,16%,16%,16%,16%,19%"]
+|===
+| 比例因子 | CPU，1 个工作节点 | GPU，1 个工作节点 | CPU 时间/GPU 时间 | 运行失败，CPU / GPU | 已统计查询数 
+
+
+| sf100 | 132 | 140 | 0.94 | 0 / 0 | 22（3 次运行的平均值） 
+
+
+| sf200 | 262 | 167 | 1.57 | 0 / 0 | 22（2 次运行的平均值） 
+
+
+| sf300 | 400 | 302 | 1.33 | 0 / 0 | 22（2 次运行的平均值） 
+|===
+*数字显示的内容。*时间是查询时间的总和，而不是整个运行的实际时间。在每个比例因子上，所有 22 个查询的结果都匹配。GPU 在比例因子 200（1.57 倍）和比例因子 300（1.33 倍）时速度更快，在比例因子 100（0.94 倍）时速度更慢。在比例因子 200 时，22 个查询中有 13 个查询的 GPU 速度更快，在比例因子 300 时有 10 个。Q9 和 Q13 解释了大部分增益：在比例因子 200 时，它们在两个引擎之间的 95.0 秒差距中节省了 73.8 秒（78%）。在比例因子 300 时，它们节省了 99.5 秒，这超过了 98.4 秒的整个差距，因此在其他 20 个查询中，两个引擎处于同一水平（CPU 273.6 秒，GPU 274.7 秒）。在 9 个查询（Q1、Q3、Q4、Q5、Q9、Q10、Q13、Q21 和 Q22）中，GPU 在两个比例因子上都更快，在 8 个查询（Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20）中，CPU 在两个比例因子上都更快，每个查询在 CPU 工作节点上均不到 20 秒。Q8、Q14、Q16 和 Q18 仅在比例因子 200 时在 GPU 上更快，而 Q7 仅在比例因子 300 时更快。“客户获得什么”一节的最后一个表列出了 GPU 更快的每个查询。
+
+
+
+[[what-the-customer-gains]]
+=== 客户获得的收益
+
+这些测试比较了在 StorageGRID 中相同的 Iceberg 表上仅使用 CPU 和使用 GPU 加速的 Starburst。下面的图表、表格和插图显示了 GPU 带来性能提升的场景，以及 CPU 表现相当或更好的场景。
+
+.每个比例因子下的 GPU 加速：CPU 时间除以 GPU 时间，在 1x 右侧 GPU 速度更快。
+image::starburst-ra-gpu-speedup-by-scale-factor.png[GPU 加速的水平条形图，CPU 时间除以 GPU 时间，对数刻度上的参考线为 1x：sf100 0.94x（CPU 132.0 s，GPU 140.1 s），sf200 1.57x（CPU 262.3 s，GPU 167.3 s），sf300 1.33x（CPU 400.0 s，GPU 301.6 s）。各一个 worker，22 个查询，每个查询的结果均匹配。]
+
+[cols="31%,11%,11%,47%"]
+|===
+| 比较 | CPU | GPU | 含义 
+
+
+| 各 1 个工作节点，sf300，22 次查询 | 400.0 秒 | 301.6 秒 | GPU 速度快 1.33 倍，并且在 22 个查询中有 10 个查询速度更快 
+
+
+| 各 1 个 worker，sf200，22 个查询 | 262.3 秒 | 167.3 秒 | GPU 速度提升 1.57 倍，且在 22 个查询中有 13 个查询速度更快 
+
+
+| 各 1 个 worker，sf100，22 次查询 | 132.0 秒 | 140.1 秒 | CPU 速度快 1.06 倍（GPU 速度为 0.94 倍） 
+
+
+| 仅查询 9，sf200，每个 1 个 worker | 75.3 秒 | 11.4 秒 | GPU 速度提高 6.58 倍（sf300 时提高 5.00 倍） 
+|===
+.客户通过 StorageGRID 和 Starburst 获得的内容：一个数据副本、两个引擎和测量结果。
+image::starburst-ra-gpu-value-map.png[值映射。左：NetApp StorageGRID 保存数据的一个副本，即开放式 Parquet 文件中的 Iceberg 表，由两个引擎读取，无需复制数据。中：Starburst Enterprise SEP 2026.6.0 具有 CPU 版本（1 个 CPU 工作节点）和 GPU 版本（1 个 NVIDIA A100 工作节点），在每个规模的 22 个查询中，有 22 个查询的结果匹配。右：在 sf200 时快 1.57 倍，在 sf300 时快 1.33 倍，在 sf100 时为 0.94 倍，其中小数据和短查询（Q2、Q6、Q11、Q12、Q15）有利于 CPU。]
+
+在比例因子 300 下，在 22 个查询中的 10 个查询中，一个 A100 比一个 CPU 工作节点更快，而在其余 12 个查询中，CPU 更快。
+
+.在比例因子为 300 时，单个 A100 相比单个 CPU 工作节点的每次查询加速比。
+image::starburst-ra-gpu-speedup-sf300.png[sf300处每个查询加速的条形图，对数刻度上的CPU时间除以GPU时间，一个CPU工作节点对一个A100工作节点，2次运行的平均值。在22个查询中，有10个查询的GPU速度更快：Q1 1.23x、Q3 1.08x、Q4 1.24x、Q5 1.57x、Q7 1.35x、Q9 5.00x、Q10 1.60x、Q13 3.62x、Q21 1.15x、Q22 1.22x。在其他12个查询中，CPU速度更快，例如Q2 0.43x、Q11 0.46x、Q15 0.58x、Q12 0.68x。]
+
+在比例系数为 200 时，在 22 个查询中的 13 个查询中，一个 A100 比一个 CPU 工作进程更快，而在其他 9 个查询中，CPU 更快。
+
+.在比例因子为 200 时，一个 A100 相比一个 CPU 工作节点的每次查询加速比。
+image::starburst-ra-gpu-speedup-sf200.png[sf200 处每个查询加速比的条形图，对数刻度上的 CPU 时间除以 GPU 时间，一个 CPU 工作节点对一个 A100 工作节点，2 次运行的平均值。GPU 在 22 个查询中的 13 个上速度更快：Q1 1.31x、Q3 1.20x、Q4 1.28x、Q5 1.92x、Q8 1.11x、Q9 6.58x、Q10 1.98x、Q13 4.38x、Q14 1.14x、Q16 1.34x、Q18 1.12x、Q21 1.39x、Q22 1.60x。CPU 在其他 9 个查询上速度更快，例如 Q12 0.58x 和 Q15 0.66x。]
+
+下表列出了在比例因子 200、比例因子 300 或两者（2 次运行的平均值）下，GPU 比 CPU 更快的每个查询。加速比是 CPU 时间除以 GPU 时间。在 9 个查询（Q1、Q3、Q4、Q5、Q9、Q10、Q13、Q21 和 Q22）中，GPU 在两个比例因子下都更快。仅在 Q8、Q14、Q16 和 Q18 上，它在比例因子 200 时更快，而仅在 Q7 上，它在比例因子 300 时更快。在 Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20 上，CPU 在两个比例因子下都更快
+
+[cols="14%,10%,10%,10%,10%,10%,10%,26%"]
+|===
+| 查询 | sf200 CPU | sf200 GPU | sf200 加速 | sf300 CPU （s） | sf300 GPU（s） | sf300 加速 | GPU 速度更快 
+
+
+| Q1 | 7.4 | 5.7 | 1.31 | 11.4 | 9.3 | 1.23 | sf200 和 sf300 
+
+
+| Q3 | 9.2 | 7.7 | 1.20 | 14.8 | 13.7 | 1.08 | sf200 和 sf300 
+
+
+| Q4 | 8.6 | 6.7 | 1.28 | 14.8 | 12.0 | 1.24 | sf200 和 sf300 
+
+
+| Q5 | 15.9 | 8.3 | 1.92 | 23.2 | 14.8 | 1.57 | sf200 和 sf300 
+
+
+| Q7 | 8.1 | 8.5 | 0.95 | 19.7 | 14.6 | 1.35 | 仅限 sf300 
+
+
+| Q8 | 9.8 | 8.8 | 1.11 | 14.9 | 16.2 | 0.92 | 仅限 sf200 
+
+
+| Q9 | 75.3 | 11.4 | 6.58 | 105.8 | 21.2 | 5.00 | sf200 和 sf300 
+
+
+| Q10 | 17.6 | 8.9 | 1.98 | 25.8 | 16.1 | 1.60 | sf200 和 sf300 
+
+
+| Q13 | 12.8 | 2.9 | 4.38 | 20.6 | 5.7 | 3.62 | sf200 和 sf300 
+
+
+| Q14 | 4.9 | 4.3 | 1.14 | 7.3 | 7.4 | 0.99 | 仅限 sf200 
+
+
+| Q16 | 3.2 | 2.3 | 1.34 | 4.8 | 6.0 | 0.80 | 仅限 sf200 
+
+
+| Q18 | 13.3 | 11.8 | 1.12 | 21.0 | 21.4 | 0.98 | 仅限 sf200 
+
+
+| Q21 | 31.4 | 22.6 | 1.39 | 46.4 | 40.2 | 1.15 | sf200 和 sf300 
+
+
+| Q22 | 3.2 | 2.0 | 1.60 | 5.4 | 4.4 | 1.22 | sf200 和 sf300 
+|===
+[cols="45%,10%,45%"]
+|===
+| 工作量 | 引擎 | 这些测试中的证据 
+
+
+| 大型表格上的大型连接和聚合（sf200 和 sf300 上的 Q9、Q13、Q5 和 Q10） | GPU | 一个 A100 在每一项上均击败了一个 CPU 工作节点，快 1.57 到 6.58 倍。“客户收益”一节的最后一张表格列出了 GPU 速度更快的所有查询。 
+
+
+| 小数据（sf100）或短查询（在 CPU 工作节点上低于 20 秒：Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20） | CPU | CPU 在 sf200 和 sf300 时的速度一样快或更快（GPU 在 sf100 时的速度为 0.94 倍） 
+
+
+| 以上任意一项 | 要么 | 两个引擎都读取 StorageGRID 中相同的 Iceberg 副本，因此该选择不需要复制数据 
+|===
+实验室分别运行 CPU 和 GPU 版本，并使用 session 属性 gpu_execution_enabled=true 开启 GPU 执行。它没有测试两个版本之间的自动按查询路由。
+
+*购买前已知的限制。*在两种缩放因子下，CPU 在 Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20 上的速度更快。该测试在每个版本上使用一个 worker，缩放因子为 100 到 300，以及一个查询流。它没有尝试其他 GPU 型号、为一个查询使用多个 GPU、多个查询流，或者大到足以超出 38.87 GB GPU 内存池的数据集。

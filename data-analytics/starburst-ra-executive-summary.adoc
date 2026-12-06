@@ -1,0 +1,24 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-executive-summary.html 
+keywords: executive summary, starburst, storagegrid, iceberg, lakehouse 
+summary: 此参考架构演示如何在 Kubernetes 上使用 NetApp StorageGRID 作为 S3 对象存储运行 Starburst Enterprise，并使用五个用例进行端到端验证。 
+---
+= 内容提要
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+数据湖仓所有者需要一个受管理的数据副本，该副本可以保持受保护状态，保持可用性，无需重新设计即可扩展，并为多个引擎提供服务。此参考架构展示了如何使用 NetApp StorageGRID 作为 S3 对象存储在 Kubernetes 上运行 Starburst Enterprise Platform 以满足这些需求，并已通过端到端验证。三个 StorageGRID 功能承载了大部分价值：信息生命周期管理（ILM），它决定每个对象的存储位置以及写入时对它的保护方式；对象锁定，它阻止表文件被删除或覆盖，直到保留期结束；以及全局命名空间，它将多个站点呈现为一个存储桶和一个端点。除了只有 StorageGRID 具备的功能外，该设计还可以与 NetApp ONTAP S3 配合使用。“推荐的架构”、“设计决策”、“按结果划分的设计指南”和“规模估算和扩展指南”部分将实验室结果转化为您可以部署的设计：我们为生产推荐的内容、每种设置背后的决策以及如何调整其规模和进行扩展。附录 A 包含五个用例的证据：
+
+. *使用 StorageGRID 全局命名空间和 ILM 策略的数据网格*：一个受管理的 Iceberg 表发布一次，其他团队即可就地读取。基于角色的访问控制决定了谁能看到它，ILM 规则决定了它的存储位置，并且不需要重复数据。
+. *风险分析中的数据联合*：一个 SQL 查询将 StorageGRID 上的 Iceberg 风险数据联接到实时 PostgreSQL 表中。无需 ETL（提取、转换、加载）作业，也无需复制，并且对象锁定可保护风险数据。
+. *对一个 Iceberg 数据副本的多引擎访问*：Starburst、Spark 和 Flink 都在一个 StorageGRID 存储桶中读写同一个 Iceberg 表。每个引擎都有自己的权限和短期凭据，并且审核日志会记录访问数据的引擎名称。
+. *使用 Starburst LakeOps 自动维护表*：LakeOps 使用仅适用于该存储桶的密钥，将小型 Iceberg 文件合并到其自己的 StorageGRID 存储桶中。在实验室中，一个包含 10 个小文件的表变成了 1 个文件。第二个包含 36 次插入和 4 次删除的表也变成了 1 个数据文件，且具有相同的行。LakeOps 免除了 Iceberg 表维护中的繁重工作。
+. *借助 StorageGRID 实现 GPU 加速的 SQL 分析*：Starburst 在 NVIDIA GPU 上针对 StorageGRID 中的同一个 Iceberg 副本运行相同的 SQL，并获得匹配的结果。在 TPC-H 上，在比例因子为 200 时，一个 A100 完成 22 个查询的速度比一个 32 核 CPU 工作节点快 1.57 倍；在比例因子为 300 时，快 1.33 倍；在单个查询上，速度最高可达 6.58 倍。据观察，GPU 在处理复杂的连接、LIKE 操作和聚合时表现良好，而 CPU 在处理子查询时依然表现出色。
+

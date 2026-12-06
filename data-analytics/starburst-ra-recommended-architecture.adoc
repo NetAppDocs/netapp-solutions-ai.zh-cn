@@ -1,0 +1,75 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-recommended-architecture.html 
+keywords: recommended architecture, kubernetes, storagegrid, starburst, production 
+summary: 本节展示了推荐用于生产的架构，并在每一层旁边展示了实验室所使用的内容。 
+---
+= 建议的架构
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+本节展示了我们推荐用于生产的架构，并在每一层旁边列出了实验室使用的架构。计算和网络是通用的：使用您已经运行 Kubernetes 的硬件。StorageGRID 层是特定的，因为下一节中的设计决策取决于它。下图显示了各层的连接方式，其后的两个表格列出了这些层。
+
+.推荐的架构：实验室使用的架构以及我们推荐的生产架构。
+image::starburst-ra-recommended-architecture.png[推荐的架构分为三层。顶层，Kubernetes、计算和网络：Starburst 支持的任何版本上的 Kubernetes、具有共享目录的一个协调器、根据规模估算和扩展指南确定规模的 CPU 工作节点、专用节点上的可选 GPU 工作节点、同一目录上的 Spark 和 Flink 等其他引擎、LakeOps 以及集群网络。中间层：负载均衡器 HA 组上的一个 HTTPS S3 和 STS 端点。底层，NetApp StorageGRID：全闪存节点上的三个或更多活动站点（实验室中的 dc1、dc2 和 dc3）的网格、ILM 规则、每个黄金存储桶上的对象锁定以及用于工作副本的未锁定存储桶、每个引擎具有一个 STS 角色的身份和审核日志，以及可选的缓存网关。每个方框都说明了实验室使用的内容以及我们推荐的生产环境配置。]
+
+[cols="19%,36%,45%"]
+|===
+| 层 | 在实验室中使用 | 推荐用于生产 
+
+
+| Kubernetes | 主实验室（用例 1 至 4）：在三个 Ubuntu 22.04 工作服务器上运行 Kubernetes 1.30.14，每个服务器有 64 个逻辑 CPU，外加一个管理主机。GPU 测试（CPOC）：在四个 Lenovo SR630 服务器（每个 40 核）上运行 RKE2，外加一个用于 GPU 节点的 NVIDIA DGX A100。 | Starburst https://docs.starburst.io/latest/k8s/requirements.html#supported-kubernetes-versions["支持"] 的任何 Kubernetes 版本（在 Starburst 要求中为 1.26 至 1.37），每个节点有一个 Starburst pod。 
+
+
+| Starburst 版本 | 主实验室：482-e.1（用例 1 至 3）和 483.0.0（LakeOps）。CPOC：2026.6.0（GPU 测试）。 | 适用于每个用例的 Starburst Enterprise 2026.6.0 或更高版本：协调器、工作节点和 LakeOps 均使用同一版本。 
+
+
+| 协调器和目录 | 在主实验室中，Starburst Enterprise 上有一个协调器。Starburst 控制平面 Glue API 目录由 Starburst、Spark 和 Flink 共享。 | 一个协调器位于其自己的节点上，每个引擎都有一个共享的 Glue API 目录。协调器大小：具有 64 至 256 GB RAM 和 16 至 64 核的专用节点（图表默认 60 Gi 和 16 CPU） 
+
+
+| CPU 工作线程 | 主实验室：两个工作节点。CPOC：一到四个工作节点，每个节点限制为 32 个核心。 | 来自“规模估算和扩展指导”部分的工作节点数量。每个工作节点的内存：相同的节点类，每个工作节点上均相同（图表默认 100 Gi 和 16 CPU）。 
+
+
+| GPU 工作节点（可选） | 在 CPOC 环境中，DGX A100 上的一个 worker 使用其八个 A100 40 GB GPU（38.87 GB 内存池）之一，位于带有标签和污点的节点上。 | GPU 工作器示例使用 110 Gi、14 个 CPU 和一个 GPU。建议使用 Blackwell 或更高版本。 
+
+
+| 网络 | 跨节点的集群 Pod 网络。工作节点通过 S3 从 StorageGRID 读取数据。 | 使用最快的接口来处理 pod 和 S3 流量。在安装之前，请检查每个节点上的 pod 是否能够相互连通并连接到协调器。 
+
+
+| 其他引擎 | 在主实验室中，Spark 3.5.9 和 Flink 1.20.5 与 Iceberg 1.11.0 在同一目录和端点上。PostgreSQL 作为实时源。 | 仅将您使用的引擎添加到同一个目录和端点，并使用一个 Iceberg 版本。 
+
+
+| LakeOps | 在主实验室中，LakeOps 位于其自己的命名空间中，具有自己的存储桶和仅限于该存储桶的密钥。 | 相同：自己的命名空间、存储桶和密钥，以及持久门户数据库。 
+|===
+[cols="19%,36%,45%"]
+|===
+| StorageGRID 层 | 在实验室中使用 | 推荐用于生产 
+
+
+| Grid | 主实验室：三个站点（DC1、DC2 和 DC3），每个站点有三个 SG5712 存储节点和一个 SG100 设备。GPU 测试（CPOC）：三个包含全闪存 SGF6212 和 SGF6112 节点的站点。 | 全闪存节点上的三个或更多活动站点。结合所需的容错能力选择站点数量、纠删码方案和副本放置；三站点 2{plus}1 布局可容忍一个站点丢失。通过添加节点和站点进行扩展。 
+
+
+| 端点 | 适用于所有引擎的一个 S3 和 STS 端点。 | 负载均衡器 HA 组上的一个 HTTPS 端点，带有您自己的 CA 的证书。 
+
+
+| ILM | 策略 iceberg-policy 包含三个规则（元数据、数据、默认）。元数据和最大 1 MB 的文件在每个站点保留一个完整副本，较大的数据文件采用纠删码 2{plus}1。 | 相同的规则，在第一次加载前有效。 
+
+
+| 对象锁定和存储桶 | 在治理模式下具有对象锁定的金色存储桶，以及用于工作副本的单独的未锁定存储桶。 | 在保留规则所需的模式下，对每个具有默认保留期的金色存储桶启用对象锁定，并为工作副本提供一个未锁定的存储桶。 
+
+
+| 身份和审核 | 每个引擎一个 STS 角色。审核日志记录了成功的 S3 请求，而不是被拒绝的请求。 | 每个引擎一个标识和 STS 角色，并且将审核日志传送到引擎无法写入的存储。收集引擎日志以监控被拒绝的尝试。 
+
+
+| 缓存网关（可选） | 在 CPOC 环境中，一个网关节点具有 1.86 TB 缓存，用于 TPC-DS 和 TPC-H 运行。 | 仅当存储读取限制查询时才添加。 
+|===
+下图显示了主实验室的网络，其中运行了用例 1 到 4。管理主机和三个 Kubernetes 工作服务器位于实验室网络（10.63.150.0/24）上，并使用三站点 StorageGRID 网格的 S3 端点（10.193.174.166，端口 10444）。GPU 用例在 NetApp CPOC 环境中运行，如附录 A 中 GPU 用例的 CPOC 网络图所示。
+
+.主要实验室网络连接：Kubernetes 服务器、管理主机和三站点 StorageGRID 网格。
+image::starburst-ra-main-lab-network.png[主实验室的网络连接，其中运行了用例 1 到 4，使用 NetApp 网络图标绘制。一个 Kubernetes 集群（版本 1.30.14，Ubuntu 22.04）在实验室网络 10.63.150.0/24 上拥有管理主机（master，10.63.150.131）和三个工作服务器。实验室网络连接到名为 TME WAN grid 的三站点 NetApp StorageGRID 12.1 网格的 S3 和 STS 端点 `+http://10.193.174.166:10444+`。三个站点（DC1、DC2、DC3）中的每个站点都有三个 SG5712 存储节点。DC1 还有一个 SG100 管理节点和一个虚拟管理节点，DC2 有一个 SG100 管理节点，DC3 有一个 SG100 网关节点。网格网络每个站点有一个子网：10.193.174.0/24、10.193.204.0/24 和 10.193.205.0/24。]

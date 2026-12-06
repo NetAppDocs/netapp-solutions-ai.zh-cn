@@ -1,0 +1,64 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-appendix-c-deployment.html 
+keywords: deployment, procedure, starburst, kubernetes, helm, storagegrid, ilm, sts 
+summary: 主实验室是如何设置的，首先是 NetApp StorageGRID，然后是 Kubernetes 上的 Starburst Enterprise。 
+---
+= 附录 C. 部署程序
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+本章介绍如何设置主实验室：首先是 NetApp StorageGRID，然后是 Kubernetes 上的 Starburst Enterprise。首先执行 StorageGRID，因为 ILM 会在写入对象时放置对象。在加载第一个表之前，存储桶、ILM 规则和活动策略必须存在。用例部分提供了每个测试的额外步骤，技术要求一章列出了版本。
+
+这些值是主要的实验室值（用例 1 到 4）：S3 和 STS 端点为 `+http://10.193.174.166:10444+`（纯 HTTP），区域为 us-east-1。请使用您自己的地址，并在生产环境中使用 HTTPS。未显示访问密钥、Starburst 许可证和注册表凭据。请将它们保存在 Kubernetes Secret 中，不要放在 values 文件、文档和工单中。
+
+
+
+[[starburst-setup]]
+== Starburst 设置
+
+Starburst 分三部分在 Kubernetes 集群上运行。控制平面（release starburst-control）保存元存储并提供 Glue 兼容的 API，Iceberg 目录将其用作其目录服务。Starburst Enterprise（release starburst）运行一个协调器和两个 worker。LakeOps 在 Starburst Enterprise 上的其专属命名空间 lakeops 中运行。目录在 Helm 值中定义，并通过 helm upgrade 应用。
+
+版本。对于每个用例，请使用 Starburst Enterprise 2026.6.0 或更高版本。
+
+. 检查先决条件：您的 Starburst 版本支持的 Kubernetes 版本（请参阅 https://docs.starburst.io/latest/k8s/requirements.html#supported-kubernetes-versions["支持的 Kubernetes 要求"]；主实验室运行 1.30.14）、Helm 3.2.4 或更高版本（实验室使用 4.3.1）、用于后端数据库的外部管理 PostgreSQL（实验室在管理主机上运行，端口 5432）、用于 Starburst 映像的 Harbor 帐户以及 Starburst 许可证。为协调器和工作节点标记节点（实验室使用节点标签 coordinator 和 workers）。
+. 在 PostgreSQL 服务器上，为控制平面创建数据库 metastore，并为 Starburst Enterprise 查询洞察创建数据库和用户。为 Harbor pull secret、许可证和数据库凭据创建 Kubernetes secret。
+. 使用 Helm 安装控制平面：release starburst-control，chart starburst-portal，两个副本，metastore.enabled=true，在 metastore 数据库中持久化。检查服务 starburst-control 是否在端口 8080 上响应。目录的 Glue API 端点为 `+http://starburst-control.default.svc.cluster.local:8080/api/v1/glue+`，目录 ID 为 starburst-metastore。
+. 使用 Helm 安装 Starburst Enterprise：release starburst，image harbor.starburstdata.net/starburstdata/starburst-enterprise，在标记的节点上部署一个 coordinator 和两个 worker（coordinator 请求 3 个 CPU 和 12 GiB），query.maxConcurrentQueries=3，内置访问控制和用户数据库，存储在 PostgreSQL 中的 insights，并开启 Prometheus 指标。本实验使用纯 HTTP。固定镜像标签，以便升级是一项有意的更改。
+. 请等待协调器和两个工作节点处于运行状态。通过端口转发，调用 /v1/info：它必须返回 HTTP 200，并且集群必须报告 2 个工作节点。每次 helm 升级后执行相同的检查。
+. 为数据网格用例添加 Iceberg 目录网格：控制平面端点的 Glue 元存储，具有路径样式访问和区域 us-east-1 的 StorageGRID S3 端点，以及仅限于存储桶 sbntapmesh 的 StorageGRID 用户的访问密钥。
+. 为数据联合用例添加 PostgreSQL 目录 risk_pg。它与只读的 PostgreSQL 角色 starburst_ro 连接，因此数据库所有者决定 Starburst 可以读取的内容。实验室还内置了 tpcds、tpch 和 jmx 目录。
+. 在 Starburst Web UI 中或通过 REST API 创建角色 wholesale_lending_analyst 和 retail_analyst。仅向 wholesale_lending_analyst 授予对 mesh 表的 SELECT 和 SHOW 权限；使 retail_analyst 无法访问。S3 权限不涵盖目录：只读身份能够删除目录中的表条目，因此请使用 Starburst 访问控制来限制目录操作。在多引擎测试中未配置或测试此目录级别限制。
+. 对于多引擎用例，构建 Spark 映像（使用 Iceberg 1.11.0 的 Spark 3.5.9，与 Starburst 相同的 Iceberg 版本）和 Flink 映像（使用 Iceberg 和 Hadoop S3 jar 的 Flink 1.20.5），将它们推送到镜像仓库并在其自己的命名空间中作为 pod 运行。Spark Operator 2.5.2 安装在命名空间 spark-operator 中，但测试以纯 pod 形式运行 Spark。
+. 在 Starburst Enterprise 2026.6.0 或更高版本上的 lakeops 命名空间中安装 LakeOps。
+
+
+此设置的限制：实验室使用纯 HTTP，并且 LakeOps PostgreSQL 没有持久卷。在生产环境中使用 HTTPS、持久存储和受控的升级路径。
+
+
+
+[[storagegrid-setup]]
+== StorageGrid 设置
+
+网格有三个站点（dc1、dc2 和 dc3），一个租户帐户包含所有存储桶、组和用户。S3 和 STS 使用一个端点。这些步骤首先创建 ILM 放置，然后是存储桶，然后是为每个引擎提供所需最低权限的组和用户。
+
+. 检查网格和端点。STS AssumeRole 需要 StorageGRID 12.0 或更高版本（实验室运行 12.1.0）。检查是否为租户启用了 S3 且 S3 端点是否应答，并记录租户帐户 ID。STS 使用与 S3 相同的端点和端口（实验室：10444）。在生产环境中，请在负载均衡器端点或网关节点的 HA 组上使用 HTTPS。
+. 在 Grid Manager 中，创建三个 ILM 规则，全部使用双提交：iceberg-metadata 在每个站点保留一个完整副本（3 个副本），iceberg-data 在 3 个站点上放置 1 MB 或更大的数据文件，并使用 2&#43;1 纠删码，而 iceberg-default 是兜底规则，为小文件和其他所有内容在每个站点保留一个完整副本。
+. 创建 ILM 策略 iceberg-policy，将最具体的规则放在最前面，将 catch-all 规则放在最后。对其进行模拟，然后将其激活。
+. 在 Tenant Manager 中，创建存储桶 sbntapmesh（一致性级别 strong-global）、mx-iceberg（无对象锁定）和 lakeops-iceberg。在第一次加载之前，在 sbntapmesh 上设置策略标签 iceberg。Strong-global 需要所有站点都可达才能成功写入。
+. 在启用 Object Lock 的情况下创建存储桶 risk-golden，并在加载任何数据之前设置默认保留期（Governance，1 天），然后为工作副本创建不带 Object Lock 的存储桶 risk-branch。无法将 Object Lock 添加到现有存储桶。生产环境通常会使用保留期更长的 Compliance 模式。
+. 运行预检查：将 2 MB 对象放入 /data/ key，并确认网格接受它，并且 ILM 策略按设计放置它。
+. 对于多引擎用例，创建角色组 mx-g-starburst、mx-g-spark、mx-g-flink 和 mx-g-reader 以及组 mx-g-caller。每个角色组都有一个 S3 组策略，该策略具有对 mx-iceberg 的最低权限（Starburst 和 Spark 读取、写入和删除；Flink 读取和写入，不删除；reader 只读），以及一个 S3 信任策略，该策略指定了可以使用 sts:AssumeRole 承担该角色的一个用户。角色即为组，写为 urn:sgws:identity::<account id>:group/<group name>。不向角色组授予管理权限和成员。mx-g-caller 没有 S3 访问权限。
+. 创建四个调用方用户 mx-starburst、mx-spark、mx-flink 和 mx-reader，每个用户仅是 mx-g-caller 的成员，且各有一个访问密钥。将每个密钥放入 Kubernetes 密钥中。检查每个密钥是否在单独执行 list、put、get 和 delete 操作时被拒绝。
+. 对于 LakeOps，创建一个组（其 S3 策略仅限于存储桶 lakeops-iceberg）、该组中的一个用户以及一个访问密钥，并将该密钥存储在命名空间 lakeops 中的 Kubernetes Secret 中。
+. 在接触引擎之前，使用 AWS CLI 验证 STS：带有 --endpoint-url、--role-arn 和 --role-session-name 的 aws sts assume-role 会返回一个有效期为 15 分钟至 12 小时的临时密钥。使用该密钥，检查每个角色的权限，并检查请求另一个引擎角色的调用者是否被拒绝并返回 AccessDenied。
+. 开启审核日志，并检查每个请求是否指明了用户、代入的角色和会话名称。
+
+
+请记住这些要点。AssumeRole 是 StorageGRID 上唯一的 STS API。组成员身份更改会在延迟后生效，因此请在几分钟后重新测试。从信任策略中删除的用户在超过 10.5 分钟的时间内仍可能获取新凭据，因此请通过轮换或禁用其密钥来切断调用者。审核日志仅保存成功的请求，不保存被拒绝的请求。

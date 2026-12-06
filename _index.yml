@@ -68,6 +68,8 @@ indexpage:
       url: "/data-analytics/stgr-splunkss-introduction.html"
     - title: 配备NetApp存储的 Dremio Lakehouse
       url: "/data-analytics/dremio-lakehouse-introduction.html"
+    - title: 最佳实践指南：NetApp StorageGRID 上的 Starburst
+      url: "/data-analytics/starburst-ra-executive-summary.html"
   - title: 解决方案请求和反馈
     links:
     - title: 请求自动化

@@ -1,0 +1,16 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-version-history.html 
+keywords: version history, starburst, storagegrid 
+summary: 基于 NetApp StorageGRID 的 Starburst 最佳实践指南版本历史记录。 
+---
+= 版本历史
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+文档发布时将添加版本历史记录。

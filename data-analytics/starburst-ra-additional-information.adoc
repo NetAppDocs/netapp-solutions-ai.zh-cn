@@ -1,0 +1,18 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-additional-information.html 
+keywords: additional information, starburst, storagegrid 
+summary: 在 NetApp StorageGRID 上哪里可以找到有关 Starburst 的更多信息。 
+---
+= 在哪里可以找到更多信息
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+有关 Starburst 软件要求，请参见 https://docs.starburst.io/latest/k8s/requirements.html["基于 Kubernetes 的 Starburst Enterprise 要求"]。
+
+请参阅 NetApp 支持网站上的 http://mysupport.netapp.com/matrix["互操作性表工具 (IMT)"]，以验证您的特定环境是否支持本文档中描述的确切产品和功能版本。NetApp IMT 定义了可用于构建受 NetApp 支持的配置的产品组件和版本。具体结果取决于每个客户根据已发布的规范进行的安装。

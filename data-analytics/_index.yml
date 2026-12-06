@@ -42,6 +42,8 @@ indexpage:
     links:
     - title: NetApp和 Dremio 的下一代混合冰山湖屋解决方案
       url: dremio-lakehouse-introduction.html
+    - title: 最佳实践指南：NetApp StorageGRID 上的 Starburst
+      url: starburst-ra-executive-summary.html
     - title: NetApp StorageGRID与 Splunk SmartStore
       url: stgr-splunkss-introduction.html
     - title: NetApp E系列E5700和Splunk Enterprise

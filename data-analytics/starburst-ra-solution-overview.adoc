@@ -1,0 +1,100 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-solution-overview.html 
+keywords: solution overview, starburst, storagegrid, components, architecture 
+summary: 本节介绍了面临的挑战、解决方案、Starburst Enterprise 和 NetApp StorageGRID 的价值，以及构成该解决方案的技术。 
+---
+= 解决方案概述
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+*挑战。*三股力量正在加大对企业数据的压力。有更多的数据分布在云、数据中心和 SaaS 中。有更多的法规，且数据驻留和审计规则限制了数据的自由移动。还有更多的 AI，这需要更大、更新、更受管控的数据集。数据团队需要从许多地方的数据中获得答案：其他团队的表、其他区域、对象存储和实时数据库。许多人还希望使用多个引擎。通常的响应是将数据复制到数据仓库、提取和 ETL 管道中。每个副本都会增加成本和延迟，可能会偏离其来源，并扩大可以访问数据的人员和密钥集。随着数据量的增长，这变得更难负担，也更难治理。
+
+*选项。*客户可以继续构建副本和管道，或从三个平台中选择一个。数据湖以低成本大规模存储所有数据类型，但其查询速度较慢，且其 BI 支持有限。数据仓库在结构化数据上运行快速的 SQL，但它既僵化又昂贵，且必须由 ETL 为其提供数据。云仓库又增加了额外的副本和出口成本。第三个平台是数据 Lakehouse：数据以开放表格式保留在共享对象存储的原处，顶部的 SQL 引擎连接各个数据源并强制实施访问控制。此解决方案采用 Lakehouse 路线。它保留数据的一个副本，需要该数据的人员和引擎都基于该副本进行工作。
+
+*解决方案。*Starburst Enterprise 在 Kubernetes 上运行，是 SQL 和访问层。NetApp StorageGRID 将 Iceberg 表存储为 S3 对象，并将三个站点呈现为一个端点背后的一个命名空间。下图显示了五个用例以及每个平台提供的价值。数字标记了测试中体现该价值的每个用例。
+
+.Starburst 和 StorageGRID：五个用例以及每个平台提供的价值
+image::starburst-ra-use-cases-values.png[五个用例（1 数据网格、2 数据联合、3 多引擎、4 LakeOps 维护、5 GPU 分析）的概述，映射到它们所展示的 Starburst Enterprise 价值和 NetApp StorageGRID 价值。价值上的编号徽章指向附录 A 中展示该价值的用例。Starburst 价值包括基于角色的访问、就地查询、安全并发写入、CPU 或 GPU 上的相同 SQL 和结果、GPU 上更快的大型联接、自动压缩以及一个用于维护的门户。StorageGRID 价值包括跨站点的一个命名空间和端点、ILM 放置、对象锁定、每个引擎的权限和审核日志、CPU、GPU 和其他引擎的一个数据副本、全闪存节点、横向扩展、15 个 9 的持久性以及用于表维护的存储桶范围密钥。]
+
+*在业务中的角色。*Starburst 是分析师和应用程序连接、在 SQL 中提出问题并受到管理的统一平台。StorageGRID 是位于其底层以及 Spark 和 Flink 等其他引擎底层的客户自有存储，其放置和保护由策略设置。
+
+*对客户的价值。*
+
+* 借助 Starburst：通过角色授予访问权限，查询在数据所在位置运行，并且一个 SQL 语句可以将对象存储与实时数据库连接起来。相同的 SQL 也在 GPU worker 上运行，结果与 CPU 运行相匹配。LakeOps 在后台压缩较小的 Iceberg 文件。
+* 借助 StorageGRID：一个命名空间和端点跨越三个站点，ILM 按规则放置文件，Object Lock 保护黄金副本，数据以开放格式保留在客户自己的 S3 存储中。CPU 和 GPU 引擎读取相同的 Iceberg 表。对于表维护，仅限于一个存储桶的密钥就足够了；另一个存储桶被拒绝。
+* 结合起来：在测试的用例中，消费者就地读取数据，因此在数据、引擎和使用者之间没有额外的复制或 ETL 步骤。
+
+
+*客户获得的收益。*NetApp 和 Starburst 提供了四个价值主题。下面将每个主题与展示它的用例联系起来。这些数字是附录 A 中的用例编号，如上图所示。
+
+* *就地查询数据。*在不移动数据的情况下获取洞察。用例 1（数据网格）和 2（数据联合）：分析师读取已发布的表，一条 SQL 语句即可将对象数据与实时数据库连接，无需复制或 ETL 步骤。
+* *对您的所有数据进行 AI 处理。*相同的 StorageGRID 数据用于 GPU 加速的 Starburst，无需第二个副本，且结果相同。在小型（200 GB 和 300 GB）数据集上，一个 NVIDIA A100 运行 22 个 TPC-H 查询的速度比一个 32 核 CPU 工作线程快 1.57 倍和 1.33 倍，而最繁重的连接和聚合查询（Q9）的运行速度最高可达 6.6 倍。用例 3（多引擎）显示了多个引擎在一个表上工作。
+* *高效扩展。*计算和存储分别增长。当查询需要更多算力时，在 Kubernetes 上添加 Starburst worker，当数据增长时，添加 StorageGRID 节点和站点，并使用相同的端点和表。在实验室中，有四个并发查询流，从一个 worker 增加到四个，吞吐量提高了 3.8 倍，而完美线性增益为 4 倍（规模估算和扩展指导）。表在增长时也保持快速：（用例 4）LakeOps 压缩将 10 个小文件合并为 1 个。
+* *开放且受管。*基于可信的开放技术构建。S3 对象中的 Iceberg 表、基于角色的访问、每个引擎的权限和审计日志在用例 1（Data Mesh）和 3（多引擎）中展示。我们可以添加一个仅限于单个存储桶的密钥，用于表维护。
+
+
+
+
+[[solution-technology]]
+== 解决方案技术
+
+该解决方案有三层。Starburst Enterprise 是 SQL 和访问层。共享的 Iceberg 目录告诉每个引擎每个表所在的位置。NetApp StorageGRID 是保存表文件并决定每个文件放置位置及其保护方式的对象存储。对于 GPU 测试，在 CPU worker 旁边添加了一个计算选项：NVIDIA DGX A100 作为 GPU 节点加入相同的 Kubernetes 集群，并运行支持 GPU 的 Starburst 版本，该版本读取相同的 Iceberg 表。本指南针对每个用例均以 Starburst Enterprise 2026.6.0 或更高版本为目标。
+
+下图显示了解决方案的技术组件以及它们如何连接到 NetApp StorageGRID。
+
+.解决方案组件及其与 NetApp StorageGRID 的关系。
+image::starburst-ra-solution-components.png[组件图：分析师和 PostgreSQL 连接到 Kubernetes 上的 Starburst Enterprise，它使用控制平面 Glue API 目录，并通过一个 S3 和 STS 端点到达三个站点的 NetApp StorageGRID 网格；Spark 和 Flink 使用相同的目录和端点；Starburst LakeOps 在其自己的命名空间中，通过 Glue API 读取相同的控制平面目录，并使用存储桶范围的密钥通过 S3 压缩 StorageGRID 存储桶中的小文件。一个单独的虚线组（用例 3 性能测试）包含 CPU Worker、DGX A100 上的 GPU Worker 和 PostgreSQL 上的 Iceberg JDBC 目录，并通过 S3 和 STS 端点以及具有缓存卷的网关节点上的缓存端点通过 S3 读取 StorageGRID]
+
+
+
+[[components]]
+=== 组件
+
+* *Kubernetes 上的 Starburst Enterprise。*协调器规划并授权每个查询，工作节点并行读取和连接数据。分析师和 BI 工具使用 SQL 进行连接。由 Helm 部署。
+* *Starburst 控制平面和 Glue API 目录。*Glue API 是 Iceberg 目录的元存储。它还包含基于角色的访问规则（BIAC），允许一个目录为每个引擎提供服务。
+* *Apache Iceberg 表。*表是 S3 存储桶中的开放表格式文件（数据、清单和元数据）。Starburst、Spark 和 Flink 通过共享目录读取和写入相同的表。这提供了一个副本和一个快照历史记录。
+* *NetApp StorageGRID。*一个呈现单一 S3 命名空间的三站点网格（dc1、dc2 和 dc3）。将存储桶设置为强全局一致性，可使所有站点在确认写入之前达成一致。
+* *S3 和安全令牌服务（STS）端点。*一个地址为每个引擎提供 S3 和 STS 服务。在多引擎设置中，调用者密钥没有直接的 S3 权限。每个引擎都会交换其调用者凭据，以获取具有其角色权限的短期会话（15 到 60 分钟）。其他用例（包括 LakeOps）使用具有直接存储桶范围 S3 权限的密钥。
+* *信息生命周期管理（ILM）。*规则按存储分段、路径和大小放置对象。元数据和小型文件在每个站点获得一份完整副本，大型数据文件在三个站点上使用纠删码 2&#43;1。
+* *对象锁定和分支存储桶。*黄金存储桶上的对象锁定可防止表文件在保留期结束前被删除或覆盖。一个单独的、未锁定的分支存储桶用于存放工作副本。
+* *Spark、Flink 和 PostgreSQL。*Spark（批处理）和 Flink（流式传输）使用与 Starburst 相同的目录和端点。PostgreSQL 是一个实时源：Starburst 将其与 Iceberg 数据连接，并将过滤器下推至该源。
+* *Starburst LakeOps。*Iceberg 的表维护服务。带有 PostgreSQL 的门户、LakeOps 服务和目录 Starburst Enterprise Platform 在 Starburst Enterprise 上其自己的命名空间 lakeops 中运行。LakeOps 使用自己的存储桶 lakeops-iceberg 以及仅限于该存储桶的 StorageGRID 密钥。其任务包括压缩、孤立文件删除和悬空删除清理。在此参考架构（RA）中，测试了压缩和悬空删除清理。
+* *审核日志。*在多引擎测试中，StorageGRID 审核日志标识了成功 S3 请求的用户、代入角色和会话名称，从而可以将其追溯到某个引擎。拒绝的请求未被记录，因此请收集引擎日志以监控被拒绝的尝试。
+* *GPU计算层。*NVIDIA DGX A100（8个A100 40 GB GPU）是 NetApp CPOC环境的RKE2集群中带有污点的GPU节点。NVIDIA GPU Operator公开其GPU，并且驱动程序保留在主机上。支持GPU的Starburst Enterprise 2026.6.0版本在其中运行，包含一个工作节点和一个A100。每个会话通过会话属性gpu_execution_enabled=true开启GPU执行。在此单节点模式下，一个查询在一个工作节点和一个GPU上运行。
+
+
+
+
+[[how-the-components-work-together]]
+=== 组件如何协同工作
+
+* *读取路径。*客户端向协调器发送 SQL。协调器检查角色，通过 Glue 目录解析表，并将拆分发送给工作节点。工作节点通过 S3 从 StorageGRID 读取 Iceberg 文件。
+* *写入路径。*ILM 在写入时放置一个新文件。每次写入都作为新的 Iceberg 快照提交，因此其他引擎只能看到完整的提交。
+* *联合查询。*协调器在一个语句中将来自 StorageGRID 的 Iceberg 数据与 PostgreSQL 行连接起来。它将过滤器下推到 PostgreSQL，因此只有匹配的行才会离开数据库。
+* *表维护路径。*目录 Starburst Enterprise 通过门户的兼容 Glue 的 API 解析表。该 LakeOps 服务计划对注册进行维护的每个表进行压缩。它通过 S3 重写同一存储桶中的小文件，并将结果报告给门户。规划器在第一次看到表时会查看一次，因此在加载表后，请一起重新启动 LakeOps 协调器和工作节点。
+* *GPU路径（GPU测试）。*会话设置gpu_execution_enabled=true，查询转到GPU版本。一个具有一个A100的工作节点运行整个查询，工作节点之间没有交换。它通过S3从StorageGRID读取与CPU工作节点相同的Iceberg文件，并比较两个版本的结果。在此测试中，CPU和GPU作为单独的版本运行以进行比较。在产品中，Starburst Enterprise根据计划和数据决定在GPU上运行多少查询，而GPU不支持的操作则在CPU上运行。Starburst需要至少24 GB的GPU内存，建议使用80 GB或更多。此处使用的A100 40 GB符合最低要求，但不符合推荐要求，因此结果不适用于80 GB卡。Warp Speed目录不会因GPU执行而受益。对于Iceberg和Hive，建议在工作节点SSD上进行文件系统缓存。
+
+
+
+
+[[why-storagegrid-for-the-lakehouse]]
+=== 为何选择 StorageGRID 作为数据湖仓
+
+数据湖仓通常作为记录系统运行，随着其不断增长，会生成许多文件、清单和快照。这些是对该任务最重要的 StorageGRID 功能。设计决策将每一项与它所解决的客户问题联系起来，附录 A 显示了实验室测试涵盖的内容
+
+* *单个全局命名空间。*Lakehouse 会跨区域和数据中心分散。StorageGRID 将它们置于一个存储桶和一个端点之后，跨越多达 16 个双活站点，因此它们可以作为一个逻辑 Lakehouse 进行读取。
+* *策略驱动的 ILM。*团队无需管理数据的存放位置、保护方式或保存时间。ILM 规则会在写入每个对象时为其决定这些事项。元数据可以保存为完整副本，每个站点一个，而大型数据文件则采用纠删码 2&#43;1。
+* *持久性和安全性。*丢失 Parquet 文件或表元数据可能会导致代价高昂的恢复。StorageGRID 专为实现 15 个 9 的持久性而构建，因此 lakehouse 可以作为生产记录系统运行。
+* *双活多站点设计。*由于每个站点都处于活动状态，因此表元数据和文件将保持可用，而不依赖于单个站点或复杂的灾难恢复设置。在站点中断期间是否继续进行新写入取决于存储分段一致性级别：strong-global 需要每个站点都可访问，因此写入可能会失败。“设计决策”说明了如何进行选择。
+* *对象版本控制和对象锁定。*勒索软件、意外删除和错误的管道可能会以表级版本控制无法撤消的方式损坏关键数据集。在治理模式下使用对象锁定，缩短保留时间的请求会被拒绝，而普通删除只会添加删除标记，因此黄金副本得以保留。
+* *扩展。*随着表的增长，它们会生成大量文件。一个 StorageGRID 命名空间最多可容纳一万亿个对象和 800 PB，无需重新设计。
+* *快速读取和横向扩展。*查询引擎并行读取许多 Parquet 文件，因此存储应快速且易于扩展。StorageGRID 在全闪存节点上运行，并通过添加具有相同 S3 端点和相同 Iceberg 表的节点和站点进行扩展。用例 1 至 4 在 SG5712 存储节点的主实验室网格上运行。GPU 和缓存测试在 NetApp 中运行。在 NetApp 客户概念验证（CPOC）环境中，实验室网格使用全闪存 SGF6212 和 SGF6112 节点（请参阅附录 B 中的实验室硬件配置）。
+* *用于重复读取的缓存节点。*当查询再次读取相同的 Parquet 文件时，具有缓存卷的 StorageGRID 网关节点可以提供服务，而无需返回到存储节点。S3 端点和表不会改变。在 CPOC 环境中，网关节点具有 1.86 TB 缓存。在 TPC-DS 和 TPC-H 运行中，重复读取来自缓存，结果相同，但查询时间没有改变。在 TPC-DS 运行中，Starburst 工作节点使用了 32 个核心中的约 31 个，而 StorageGRID 的 CPU 使用率保持在 14% 以下，因此决定查询时间的是工作节点，而不是存储。只有当存储读取限制了查询时，缓存才能提供帮助，因此在添加缓存之前，请检查工作节点的 CPU。
+

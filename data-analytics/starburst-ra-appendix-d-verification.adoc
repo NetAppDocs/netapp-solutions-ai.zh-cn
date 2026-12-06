@@ -1,0 +1,17 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-appendix-d-verification.html 
+keywords: verification, starburst, storagegrid 
+summary: 解决方案验证及其测试结果。 
+---
+= 附录 D. 解决方案验证
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+有关解决方案验证和测试结果，请参见 link:starburst-ra-appendix-a-use-cases.html["附录 A. 支持证据：用例和测试结果"]。

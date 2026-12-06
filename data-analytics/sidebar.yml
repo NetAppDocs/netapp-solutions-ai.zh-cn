@@ -163,6 +163,35 @@ entries:
     url: "/data-analytics/dremio-lakehouse-use-cases.html"
   - title: 结束语
     url: "/data-analytics/dremio-lakehouse-conclusion.html"
+- title: 基于 NetApp StorageGRID 的 Starburst 最佳实践
+  pdf-filename: 基于 NetApp StorageGRID 的 Starburst 最佳实践指南
+  entries:
+  - title: 内容提要
+    url: "/data-analytics/starburst-ra-executive-summary.html"
+  - title: 解决方案概述
+    url: "/data-analytics/starburst-ra-solution-overview.html"
+  - title: 建议的架构
+    url: "/data-analytics/starburst-ra-recommended-architecture.html"
+  - title: 设计决策
+    url: "/data-analytics/starburst-ra-design-decisions.html"
+  - title: 设计指南（按结果）
+    url: "/data-analytics/starburst-ra-design-guidance.html"
+  - title: 规模估算和扩展指南
+    url: "/data-analytics/starburst-ra-sizing-scaling.html"
+  - title: 结束语
+    url: "/data-analytics/starburst-ra-conclusion.html"
+  - title: 附录 A. 用例和测试结果
+    url: "/data-analytics/starburst-ra-appendix-a-use-cases.html"
+  - title: 附录 B. 技术要求
+    url: "/data-analytics/starburst-ra-appendix-b-technology.html"
+  - title: 附录 C. 部署程序
+    url: "/data-analytics/starburst-ra-appendix-c-deployment.html"
+  - title: 附录 D. 解决方案验证
+    url: "/data-analytics/starburst-ra-appendix-d-verification.html"
+  - title: 在哪里可以找到更多信息
+    url: "/data-analytics/starburst-ra-additional-information.html"
+  - title: 版本历史
+    url: "/data-analytics/starburst-ra-version-history.html"
 - title: 针对不同分析策略的不同解决方案
   pdf-filename: 针对不同分析策略的不同解决方案解决方案简介
   url: "/data-analytics/sb-4154.html"

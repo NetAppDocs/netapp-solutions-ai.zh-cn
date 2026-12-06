@@ -7887,4 +7887,732 @@
   <block id="9bfe453913db06f4611ac0c17d7904d6" category="list-text">在异构环境中部署 MongoDB，提供灵活性和额外的成本节约。</block>
   <block id="7cce4d9d0aacfe20def2d153bcfabf56" category="list-text">通过 NetApp SnapCenter 实现备份、还原和克隆的单一界面管理。</block>
   <block id="96dc9121365fbc78870705f59627c71e" category="sidebar">基于 NetApp ONTAP 的 MongoDB</block>
+  <block id="4c4d05f060cfd0440b91a6cda5a7b038" category="summary">在 NetApp StorageGRID 上哪里可以找到有关 Starburst 的更多信息。</block>
+  <block id="6e7a2be105ce0ad87fb840200d9d42d9" category="inline-link">基于 Kubernetes 的 Starburst Enterprise 要求</block>
+  <block id="1e5153702c5e405bfb2c5be35a946f38" category="paragraph">有关 Starburst 软件要求，请参见<block ref="84cb9f7e0f5ecf70acafdf20e9ec72ba" category="inline-link-rx"></block>。</block>
+  <block id="c9dd6bad4c7d561872f2e2d498a990bf" category="inline-link">互操作性表工具 (IMT)</block>
+  <block id="c5358f17fd6fd13a64169fc38a03495f" category="paragraph">请参阅 NetApp 支持网站上的<block ref="2a186a9053db553d8a98e2d5f86d7002" category="inline-link-rx"></block>，以验证您的特定环境是否支持本文档中描述的确切产品和功能版本。NetApp IMT 定义了可用于构建受 NetApp 支持的配置的产品组件和版本。具体结果取决于每个客户根据已发布的规范进行的安装。</block>
+  <block id="d9fcfce9e338e805401fad25ac271216" category="summary">建议背后的证据，五个用例及其目标、设计条件、部署过程和结果。</block>
+  <block id="688058e2b159ad0713a66492d9cc80b9" category="doc">附录 A. 支持证据：用例和测试结果</block>
+  <block id="518a6c0cd5721af7d796ce484adf165c" category="paragraph">本附录包含建议背后的证据。五个用例中的每一个都有其目标、设计条件、部署过程和结果，以及每个结果对您的意义。</block>
+  <block id="0db375319e0cf4a28ac2931b00eb4f4b" category="section-title">使用 NetApp StorageGRID 全局命名空间和 ILM 策略的数据网格</block>
+  <block id="eea76de9452c36baa82336143c1c4f18" category="paragraph">*用例：*数据网格允许每个业务域拥有其数据，并将其作为其他域可以查找和查询的产品发布。风险在于，每个使用者都会构建自己的副本，这会增加数据移动、操作工作和不一致的数据。在此用例中，一个团队（贷款）将一个 Iceberg 表 mesh.lending.loan_portfolio 发布到一个 StorageGRID 存储桶 sbntapmesh。该存储桶跨越三个站点，具有一个名称和一个端点。第二个团队（批发贷款分析师）在共享的 Starburst 目录中找到该表，并对其进行实时查询。第三个团队（零售）在获得访问权限之前什么也看不到。没有人制作副本。</block>
+  <block id="8f722d367c73346e427f059e8d09b878" category="paragraph">两种控制机制协同工作。Starburst 决定谁可以读取该表，而 StorageGRID ILM 决定文件的存放位置。小型元数据文件在三个站点中的每个站点都保留一个完整副本，而大型数据文件则跨站点使用 2{plus}1 纠删码。治理和放置是分开的，您可以看到这两者：Starburst 显示谁可以读取，Grid Manager 显示每个文件的存放位置。</block>
+  <block id="6c39b5cadac068337bcaaa28109cdc38" category="paragraph">下图显示了生产者、两个消费者团队、Starburst Enterprise、共享目录和三站点 StorageGRID 网格。</block>
+  <block id="4c9ef7d755f57696da2f9439e76cc2ab" category="image-title">数据网格：一个 StorageGRID 存储桶中的一个受管表，由被授予访问权限的团队就地读取。</block>
+  <block id="bea5e8cec838731d55465c12de9712f2" category="image-alt">数据网格架构：批发贷款分析师和零售分析师将 SQL 发送到 Starburst Enterprise；访问授权允许批发角色读取 mesh.lending.loan_portfolio，且不授予零售角色访问权限；Starburst 通过三站点 NetApp StorageGRID 网格的一个 S3 端点读取存储桶 sbntapmesh，其 ILM 策略保留三份元数据文件副本，并对大型数据文件进行 2&amp;#43;1 纠删编码。</block>
+  <block id="d93302eabf22ebf309dffabfe626a2d5" category="section-title">目标</block>
+  <block id="871eeb2cbee99f1c8d0b028748f68902" category="list-text">将域表作为受管理的数据产品发布一次，没有重复的数据集市。</block>
+  <block id="d9ae897540b0b58bc84f1eb0df075e22" category="list-text">仅让合适的团队阅读，将访问权限授予工作角色，而不是个人。</block>
+  <block id="94327fd4b35f46ec4d858df4539f75b0" category="list-text">保持用户只读，因此广泛共享不会带来意外更改的风险。</block>
+  <block id="0d1288aee07133e0a5f4213e8bd8d366" category="list-text">按规则放置文件：元数据用于快速规划和站点丢失安全性，批量数据用于降低容量成本。</block>
+  <block id="95ffcbb2a0a4e0d0c66de18445276ffd" category="list-text">为每个站点提供一个存储桶名称和一个路径，无需协调每个站点的副本。</block>
+  <block id="72675bd0d12724d62c66101e669a6297" category="section-title">解决方案所针对的条件</block>
+  <block id="900d1644022489299b8328af554c3f57" category="list-text">生产者团队和消费者团队共享一个 Starburst 平台和一个 StorageGRID 网格。</block>
+  <block id="353727c4f5958d8188295a7c5e7d4847" category="list-text">网格有三个站点，存储池为 dc1、dc2 和 dc3。存储桶使用强全局一致性级别，因此所有站点在确认写入之前都会达成一致。此级别需要每个站点都可访问，因此在站点中断期间写入可能会失败。</block>
+  <block id="268251ac0534e716dcfcc295c94afae2" category="list-text">ILM 策略在第一次加载之前就已到位，元数据规则在数据规则之前。超过 1 MB 的数据文件采用纠删码，较小的文件保留三个完整副本。</block>
+  <block id="c4e75408027706db5a51816c4867605d" category="list-text">访问由 Starburst 角色控制，表授权在 Starburst Web UI 或 REST API 中进行。</block>
+  <block id="e32de5eeb3997862cafc1ce2ac901b74" category="list-text">测试表很小：一个 12.48 MB 的数据文件中有 1,500,000 行。</block>
+  <block id="9da5a1e14e4afe3a2deb2e0a7991c2a6" category="paragraph">这些步骤位于部署过程部分。顺序很重要，因为 ILM 在写入对象时会放置对象。</block>
+  <block id="a08ed19989308ed5ce72ce60a96fe3fc" category="list-text">确认网格目录使用 Glue API 元存储和 StorageGRID S3 端点。</block>
+  <block id="e51b11f72354b3b23d0e64ce41159fe7" category="list-text">在 Tenant Manager 中创建存储桶 sbntapmesh，并将其一致性级别设置为 strong-global。</block>
+  <block id="0a27f5c079116fb9f85ee3091eec4c6a" category="list-text">在 Grid Manager 中创建三个 ILM 规则（iceberg-metadata、iceberg-data、iceberg-default），全部使用 Dual commit，然后按此顺序创建策略 iceberg-policy。在加载任何数据之前，对其进行模拟、激活，并在存储桶上设置策略标签 iceberg。</block>
+  <block id="d948d4826c62092865a49b44edeb6c49" category="list-text">运行预检查：将 2 MB 对象放入 sbntapmesh 中的 /data/ key，并确认网格接受它。</block>
+  <block id="3726c6a26a28a78868bedb1d50d5d71c" category="list-text">贷款团队创建架构和表，并加载 1,500,000 行，使用 INSERT ……SELECT。</block>
+  <block id="23297b444208ffd26a35d464d15d164e" category="list-text">创建角色 wholesale_lending_analyst 和 retail_analyst，并在 Starburst Web UI 或 REST API 中将该表的 SELECT 和 SHOW 权限授予 wholesale 角色。</block>
+  <block id="63f71827efe990b409d6e9ea6b4f6710" category="list-text">验证访问（分析师查询，零售角色被拒绝，INSERT 和 DROP 被拒绝）和放置（元数据副本，纠删码数据文件，来自每个站点端点的相同对象）。</block>
+  <block id="fd69c5cf902969e6fb71d043085ddee6" category="section-title">结果</block>
+  <block id="c23974690d4cc8e90d3b2167b2ad0ced" category="paragraph">下表列出了我们提出的每个问题，我们发现了什么以及它对您意味着什么。</block>
+  <block id="7b2b2f19f093aafdc2b7b107d33fee0d" category="cell">我们想了解的信息</block>
+  <block id="8d96c46cb3d5c3bcf939fe0c6a09a0f9" category="cell">我们的发现</block>
+  <block id="3b23d215f84f1493b49d5782620bb139" category="cell">这对您意味着什么</block>
+  <block id="083ace46cba6b0d47234f47d8e714dfa" category="cell">Starburst 可以将网格用作数据产品的一个共享副本吗？</block>
+  <block id="9add5ce66d287c0dafb3c510caac3b59" category="cell">Starburst 创建了表并通过 StorageGRID 端点加载了 1,500,000 行。存储桶列表和 Starburst 自己的表格文件列表一致。</block>
+  <block id="a15da1f86a2906f86ebf5753e121c4bb" category="cell">数据产品在您自己的 S3 存储上仅保留一份，Starburst 无需单独的数据集市即可为其提供服务。</block>
+  <block id="b9222ad4e09dd4f397463987bf0e6988" category="cell">ILM 是否按照数据需要的方式放置文件？</block>
+  <block id="529f1dfb1066a64cc24bc8ecf3c7b68e" category="cell">在网格管理器（对象元数据查找）中，元数据文件和 .stats 文件各有三个副本，分别位于 dc1、dc2 和 dc3。一个 12.48 MB 的数据文件跨站点被纠删编码为 2{plus}1（配置文件 3sites-4plus2）。</block>
+  <block id="b1b59c7aacc260979d5ea9ff4de6f873" category="cell">每个站点都保存元数据，大型数据文件使用纠删码，而不是在每个站点保留完整副本。Grid Manager 显示任何对象的位置，因此您可以检查放置规则，而不是直接信任它。</block>
+  <block id="3dac49f46e9f9df06deda98396351628" category="cell">我可以授予一个团队访问某个表的权限，并禁止其他团队访问吗？</block>
+  <block id="1f43f25b601f66aac0164ae60e27161b" category="cell">在授权之前，未列出网格目录，并且 SELECT 被拒绝。在表级授权之后，批发分析师列出该表并计算出 1,500,000 行。零售角色被拒绝。</block>
+  <block id="38c6663e8120986c7ae4cd73b1957dee" category="cell">您可以在 Starburst 中为每个表和每个角色授予访问权限，因此您可以将数据产品发布到一个使用者组，而不会暴露网格的其余部分。</block>
+  <block id="3598371b5466eb4e7d3f6f2cc0dcbc30" category="cell">消费者会损坏共享副本吗？</block>
+  <block id="3d167152be1331cd8cfad01173883418" category="cell">分析师的 INSERT 和 DROP TABLE 均被拒绝，计数保持在 1,500,000。</block>
+  <block id="46f7b68bee40f46c6303d20644b390a4" category="cell">只读消费者无法更改或删除数据产品，因此一个团队的错误不会影响其他团队。不要让消费者获取存储桶密钥，因为 Starburst 角色不适用于直接 S3 访问。</block>
+  <block id="1eb187681b70b8b10f393be72304d40d" category="cell">不同站点的客户端可以使用同一个存储桶名称吗？</block>
+  <block id="8ba8face4dbe21ca850cba1a6cac6e0e" category="cell">来自两个站点端点的一个元数据对象的 head-object 调用返回了相同的大小（3,802 B）和相同的 ETag。</block>
+  <block id="d0bfa224114b3afb539924ef3bbec338" category="cell">不同站点的客户端使用一个存储桶名称并获取相同的对象，因此没有要保持同步的每个站点的表副本。</block>
+  <block id="fcd7be003407b2e219da8ec15e137af3" category="section-title">使用 StorageGRID 进行风险分析中的数据联合</block>
+  <block id="ba85db270923a3f2660dcf3e10e1e0b3" category="paragraph">*用例。*风险分析需要将历史数据湖数据与实时参考源结合在一起。将两者复制到一个数据仓库中会增加 ETL 作业和延迟，并导致数据不一致。在此用例中，风险团队将 1,000,000 个信用风险敞口作为 Iceberg 表保存在 StorageGRID 存储桶 risk-golden 中。Starburst 在一个 SQL 语句中将该表与实时 PostgreSQL 表连接起来，而无需进行 ETL 或复制。</block>
+  <block id="c06535aa655af5fc1459d29339fde7ce" category="paragraph">*两个安全规则。*risk-golden 上的 Object Lock 可阻止表文件被删除或覆盖。一个单独的未锁定存储桶 risk-branch 允许其他团队在不触及黄金数据的情况下处理副本。</block>
+  <block id="9a55a6eebd440a652781b699e0e2854a" category="image-title">数据联邦：一个 SQL 查询将 StorageGRID 上锁定的 Iceberg 风险数据与实时 PostgreSQL 表联接起来。</block>
+  <block id="8a00724de279b65f0c836dd58c29aab4" category="image-alt">数据联邦：风险分析师向 Starburst Enterprise 发送一个 SQL 查询，该查询将 Iceberg 表 mesh.risk.exposures（StorageGRID 上 Object Lock 存储分段 risk-golden 中的 1,000,000 行）与通过只读角色 starburst_ro 读取的实时 PostgreSQL 表 account_mapping 连接起来；工作副本转到未锁定的存储分段 risk-branch。</block>
+  <block id="df4bc3c1df251a2d10742e9101909a57" category="list-text">将 StorageGRID 上的历史风险数据与实时 PostgreSQL 表联接，无需 ETL 作业，也无需数据集市。</block>
+  <block id="1c99b0c0bfdf9ba270f04b101cf3c7a1" category="list-text">让每个源过滤它擅长的内容，因此只有所需的行才会传输（下推）。</block>
+  <block id="8c30ee6ca0b45571958ec8676168542b" category="list-text">防止删除或更改黄金数据，同时像任何其他表一样保持可查询性。</block>
+  <block id="7f319c9b9f3b8d928042fd9d6a3b072a" category="list-text">为团队提供一个在不触及黄金数据的副本上进行实验的地方。</block>
+  <block id="8e0a855d0754cd0d90ab7be7bcad5795" category="list-text">风险团队、数据库所有者和分析师共享一个 Starburst 平台和一个 StorageGRID 网格。</block>
+  <block id="a533504328fc1d472824f4dca279bfaa" category="list-text">具有可创建对象锁存储桶和工作存储桶的租户的 StorageGRID 12.1 或更高版本。</block>
+  <block id="264ca611e59b04a799853d4de4d8bfeb" category="list-text">Kubernetes 上的 Starburst Enterprise 2026.6.0 或更高版本，并在 StorageGRID 端点上使用 Iceberg 目录。</block>
+  <block id="5ec51790625f1320217664a0c3773e29" category="list-text">通过只读角色访问的 PostgreSQL 源，因此数据库所有者保持完全控制。</block>
+  <block id="a769ddc0f096a0cb4b312287bcdeb561" category="paragraph">步骤，按顺序。顺序很重要。</block>
+  <block id="5c2e10da1fce562e812fbf8c1fd1c097" category="list-text">使用 Object Lock 创建 bucket risk-golden，并在加载任何数据之前设置默认保留（Governance，1 天）。</block>
+  <block id="0bafa540a0e125a35eeb1d6e375de6a5" category="list-text">在 PostgreSQL 中，创建只读角色 starburst_ro，以便数据库所有者决定 Starburst 可以读取的内容。</block>
+  <block id="6f9d855b4604b3314b083b73f5b77a1f" category="list-text">将 risk_pg 目录添加到 Starburst。</block>
+  <block id="16ea20d66854b42a631eb52af3c469f7" category="list-text">创建 Iceberg 架构和表，并将 1,000,000 行加载到 risk-golden 中。</block>
+  <block id="3a95c1dd8089b01dac2c08070f673992" category="list-text">运行联合连接，并使用针对每个源的查询进行交叉检查。</block>
+  <block id="1f8cb662acbdfdb1dbc5934f8bfaf943" category="list-text">阅读查询计划和 EXPLAIN ANALYZE 以查看下推。</block>
+  <block id="5fb362ae494cfd142d199aa935ee0a95" category="list-text">尝试删除锁定版本并缩短其保留时间。</block>
+  <block id="4dbd4143a6807cb723a7c9d970b1f55c" category="list-text">在未锁定的存储桶 risk-branch 中创建工作副本。</block>
+  <block id="aa85bc142e96abc3b59b5ae5464b9981" category="cell">风险数据是否可以保存在 StorageGRID 上，并且仍然可以像任何其他来源一样进行查询？</block>
+  <block id="295bf836eedb065dd69943c21f963f4b" category="cell">Starburst 创建了表，并通过 StorageGRID 端点将 1,000,000 行加载到 risk-golden 中。</block>
+  <block id="bd57c9bc444e1886abb73cc5a72969bc" category="cell">风险数据以开放的 Iceberg 格式保存在您自己的 S3 存储中，Starburst 会在其所在位置读取它。</block>
+  <block id="7bdccc46724d294bfc4c68a471afab57" category="cell">跨 Iceberg 和实时 PostgreSQL 表的联接是否正确？</block>
+  <block id="5cdca1bee054ae867f2c17e8ea3ab555" category="cell">一个语句返回 910,000 个联接行。90,000 个 Iceberg 行在 PostgreSQL 中没有帐户。计数和总和与独立的单源查询相匹配。</block>
+  <block id="eb575c42a9c733ff2b8521b565bca600" category="cell">您可以从两个系统获得一个答案，没有 ETL 作业，也没有副本。使用单独的反连接来识别没有匹配帐户的 90,000 个敞口。</block>
+  <block id="c6de138cd0ad80f60d0681a0c8441b75" category="cell">引擎是否将工作下推到每个源？</block>
+  <block id="7e23d2f0a471f7061d7b8ef7c10f238e" category="cell">该过滤器在 PostgreSQL 中运行，它返回了 100,000 行中的 5,000 行。动态过滤器没有减少 Iceberg 扫描。</block>
+  <block id="26943b5b94eb2019879d28ec506bcb5c" category="cell">实时表上的过滤器会减少跨网络传输的数据量。预计 Iceberg 表将被全面扫描，这正是 StorageGRID 读取吞吐量至关重要的地方。</block>
+  <block id="6e2df97183c24836db0f8d42146d3e58" category="cell">黄金数据可以擦除或重写吗？</block>
+  <block id="74871fd37cd57b6e30105bdc78b5f253" category="cell">删除锁定版本和缩短其保留时间都被拒绝（AccessDenied）。</block>
+  <block id="3e21a33a9b07f14b55421a6214d83e9f" category="cell">在保留期间，普通凭据无法擦除或重写黄金副本。只有具有治理绕过权限的用户才能覆盖它，合规模式不允许覆盖。</block>
+  <block id="d9be624ffb3f1b1d90b8b9fb7ece5c85" category="cell">其他团队可以在不触及黄金数据的情况下工作吗？</block>
+  <block id="3aca7647cd72f72a5138a8ea2a23554b" category="cell">CTAS（CREATE TABLE AS SELECT）复制了具有相同总和的 1,000,000 行。INSERT、UPDATE 和 DELETE 在 risk-branch 的副本上执行，而黄金表保持不变。</block>
+  <block id="5f42d4d088ef3c77b404e108fe205f11" category="cell">团队在解锁的存储桶中构建和更改自己的表，而锁定的黄金表始终是单一事实来源。</block>
+  <block id="364e5b053cd6d68217527027516631a3" category="section-title">多引擎访问一个 Iceberg 数据副本</block>
+  <block id="94085bf33268005dabf7fdcac6f2cff6" category="paragraph">*用例。*团队希望为每个作业（SQL、批处理、流式传输）选择最佳引擎，而无需为每个作业保留单独的数据副本。在此用例中，一个 Iceberg 表 mx.events 位于一个 StorageGRID 存储桶 mx-iceberg 中。Starburst（SQL 分析）、Spark（批处理）和 Flink（流）都可以读取和写入它。</block>
+  <block id="4068268fdf08010d247a31ca2b2cb257" category="paragraph">*按引擎身份。*每个引擎都有自己的 StorageGRID 身份。身份密钥本身无法在 S3 上执行任何操作。它只能调用 STS AssumeRole 来获取具有该引擎权限的短期会话。</block>
+  <block id="ebb288d0ff60eb25eed7b346835efe85" category="image-title">多引擎访问：Starburst、Spark 和 Flink 在一个 StorageGRID 存储桶中使用一个 Iceberg 表，各自拥有自己的短期凭据。</block>
+  <block id="3cdaf7c0407d2891cb2e31a3cb131df6" category="image-alt">多引擎访问：Starburst、Spark 和 Flink，每个都有自己的 StorageGRID 标识，通过一个 S3 和 STS 端点获得短暂的 STS 会话，并在存储桶 mx-iceberg 中读取和写入一个 Iceberg 表，并共享控制平面 Glue 目录、ILM 策略和记录每个引擎名称的审核日志。</block>
+  <block id="0287a5e1a987c8183d2c4830d8a9e950" category="list-text">让每个引擎读取相同的表并得到相同的答案。</block>
+  <block id="d0b83ae0f877208dc0c60e84b5d54dda" category="list-text">提交后，使用一个快照历史记录使一个引擎的写入对其他引擎可见。</block>
+  <block id="afa0e2a112486880a2c39ec55304d2f1" category="list-text">在存储端限制每个引擎的读写权限，而不仅限于引擎内部。</block>
+  <block id="dc9261ba3e41752e72666d1d8870217f" category="list-text">确保并发写入安全，不会丢失或重复行。</block>
+  <block id="d45d547411c231fe033f34e997ce37a2" category="list-text">将审核日志中的每个请求都归因于提出该请求的引擎。</block>
+  <block id="516dddac38c44a4f6d57f5a074e7a113" category="list-text">Starburst、Spark 和 Flink 共享一个目录，即控制平面 Glue API，因此它们各自按名称查找表。</block>
+  <block id="24cbe042275e6fc1da159076a573c20a" category="list-text">StorageGRID 在同一端点上响应 S3 和 STS，每个引擎具有一个身份和一个信任策略。</block>
+  <block id="18d61183c48d07608d0c35efd8529733" category="list-text">该表在任何其他引擎写入之前，从一个引擎创建一次。</block>
+  <block id="7d7a05d8add02f7ba2e748a9e639e0d5" category="list-text">在 StorageGRID 上创建存储分段 mx-iceberg、ILM 规则以及 5 个组中的 4 个用户。</block>
+  <block id="c1ae92c3571f58828370ec0233e45746" category="list-text">在操作引擎之前，使用 AWS CLI 验证权限和 STS。</block>
+  <block id="2c6f17e269d7c6a367e960de25a2afb2" category="list-text">使用 Iceberg 和 S3 库构建 Spark 和 Flink 镜像。</block>
+  <block id="001974161a145a0a7853b9a184c85152" category="list-text">为每个身份创建一个 Starburst 目录。</block>
+  <block id="2dfcdd7e0a42bb9ce6fff93ecceeae89" category="list-text">从 Starburst 创建此表格一次。</block>
+  <block id="c012b859423708a7da2b3b4a413f4ea3" category="list-text">将 Spark 和 Flink 附加到相同的目录，并检查相同的表和相同的答案。</block>
+  <block id="17e0fd49c060874a08526931bd60bfdb" category="list-text">从每个引擎写入，并检查其他引擎是否可以看到提交。</block>
+  <block id="4c16d654b35e6ea73a0dac16dd045687" category="list-text">通过引擎测试权限并运行并发写入程序。</block>
+  <block id="25c387a74ecd42607401cbcd6476887d" category="list-text">读取审核日志，并检查每个请求是否都指定了其引擎。</block>
+  <block id="0728c942cab318c2a59078cd024b03fd" category="paragraph">下表列出了测试显示的内容。每行仅限于运行的内容。</block>
+  <block id="e1a9aea8c5d19caed25d02db76112575" category="cell">*我们想了解的信息*</block>
+  <block id="8f34b5a2f37b2c886ce9285b175f767a" category="cell">*我们发现的内容*</block>
+  <block id="c6a5f9ac4aa2c541bdf1afef87e1086f" category="cell">*这对您意味着什么*</block>
+  <block id="b6f5f658d8be18fd401e8d4a34646737" category="cell">每个引擎都可以依赖一份表副本吗？</block>
+  <block id="9ddf7ca5a7291b1acea25dcf7a5ad7b8" category="cell">Starburst、Spark 和 Flink 读取 mx.events（约 5,900 行），并从四个读取路径返回相同的计数和总和。</block>
+  <block id="d06fac099585456f7f4fe5bb3ade5b54" category="cell">您可以添加或更改引擎，而无需复制数据或协调答案。</block>
+  <block id="7c9beabcaf954c1847c8cc7d7153b698" category="cell">一个引擎的写入是否会到达其他引擎？</block>
+  <block id="62468a40ed54e2122bbd7afc6acaf40a" category="cell">每个引擎在一个快照链和一个表前缀上写入，其他两个引擎读取它。提交在一个 18 秒的采样间隔内可见，这是一个上限。</block>
+  <block id="26a6df88eb15bc09b87bb62090a1228a" category="cell">不同引擎上的团队使用相同的当前数据，它们之间没有同步作业。</block>
+  <block id="9c07b4f92d2aa39410b2b880509aca67" category="cell">是否可以将每个引擎限制在其需要的范围内？</block>
+  <block id="21f290a94329b1d5128822fc91a2a997" category="cell">在所有五次调用中，仅密钥被拒绝。读取者无法写入，Flink 无法删除，并且在 mx-iceberg 存储桶之外的所有身份均被拒绝。</block>
+  <block id="bcf8243fc8d022f8c0e71fffd1d130cc" category="cell">StorageGRID 强制执行权限，因此一个引擎中的错误会留在该引擎的角色内。</block>
+  <block id="67836e8c6c72406163d477bae7fca0fd" category="cell">并发写入操作是否能保持正确，我需要设置什么？</block>
+  <block id="a1042dab44978da5fdafaa6587e40820" category="cell">四个并行的 Starburst 插入操作运行，同时 Spark 和 Flink 也写入同一个表。当两个引擎在同一时刻提交时会发生冲突：第一个提交获胜，另一个被拒绝。每个引擎都自行重试，并且每次插入都成功了，没有丢失或重复的行，也没有分叉。失败的写入程序留下了未引用的元数据文件（一次运行中有 11 个）。</block>
+  <block id="09b3daf49eb3f1abe72c3b0e6c718523" category="cell">引擎不需要锁或自定义重试代码。当一个表上有多个写入器时，请提高表的提交重试次数（commit.retry.num-retries）。安排 remove_orphan_files 的保留时间长于最长的写入时间，因此它永远不会删除仍在进行中的提交的文件。</block>
+  <block id="3803b06e2d660ed54d5a8295c6b441fe" category="cell">我们可以显示哪个引擎触及了数据吗？</block>
+  <block id="202c292b253dddc932f20f0a2571f71d" category="cell">在 mx-iceberg 的 StorageGRID 审计日志中，7,801 个请求分别归因于引擎，并记录了 AssumeRole 调用。被拒绝的请求不在日志中。</block>
+  <block id="0af041ac54e7b7c98535b5dbf9402964" category="cell">您可以回答审核员关于谁读取或写入数据的问题。被拒绝的尝试未出现在审核日志中，因此如果需要查看它们，请收集引擎日志。</block>
+  <block id="ef8bff579bf6530b611c6175fa2b7547" category="section-title">在 StorageGRID 上使用 Starburst LakeOps 进行表维护</block>
+  <block id="8c106c845da022a1d8c5c9fbe8b279ba" category="paragraph">*用例。*Iceberg 表在小批量数据到达时会收集许多小文件，并在删除行时收集许多小的删除文件。小文件会减慢查询速度，而手动清理它们意味着需要编写和计划维护作业。在此用例中，Starburst LakeOps 负责运行维护。它将已注册的 Iceberg 表的小文件合并为较大的文件（压缩），并移除遗留的删除文件。它在保留在客户自己的网格上的 StorageGRID 存储上执行此操作。实验室测试在存储桶 lakeops-iceberg 中使用了两个表：lakeops.maint_test.compaction_target（包含 10 个单行插入）和 lakeops.maint_test.mixed_ops（包含 36 个插入和 4 个删除）。</block>
+  <block id="59f9c48b38e47f89fed873fd163fc049" category="paragraph">*单独的测试设置。*LakeOps 在 Starburst Enterprise 上其自己的命名空间 lakeops 中运行。LakeOps 门户、其 PostgreSQL 数据库、LakeOps 服务和目录 Starburst Enterprise 在那里运行。LakeOps 和目录 Starburst Enterprise 使用仅限于存储桶 lakeops-iceberg 的 StorageGRID 密钥。</block>
+  <block id="d4427630845bf909f7683b247c19e95c" category="image-title">表维护：LakeOps 使用受限于该存储桶的密钥压缩 StorageGRID 存储桶中的小 Iceberg 文件。</block>
+  <block id="0c3578f7a72c89cece7d287011a40c3b" category="image-alt">表维护：Starburst LakeOps（门户、协调器和两个工作节点，位于命名空间 lakeops 中）注册 Iceberg 目录，读取表元数据，并将 StorageGRID 存储桶 lakeops-iceberg 中的 10 个小数据文件压缩为 1 个，使用仅限于该存储桶的密钥；另一个存储桶被拒绝并提示 AccessDenied。</block>
+  <block id="d7328bed3359fe2ecd00aea346cd8aea" category="list-text">自动将许多小 Iceberg 文件合并为较少的大文件，无需手动编写维护作业。</block>
+  <block id="9e01c7c3898941b220ed9e7196fc8226" category="list-text">使包含大量插入和删除操作的表保持紧凑，并删除压缩操作留下的删除文件。</block>
+  <block id="b3b161ae24c934f5cdf0c6855394f320" category="list-text">将数据保存在客户自己的 StorageGRID 存储中，保存在开放的 Iceberg 文件中。</block>
+  <block id="71ba0bff77028d1d66f24f0556c65c32" category="list-text">将维护服务可以访问的内容限制为一个存储桶。</block>
+  <block id="33cb6d3252d1f66b3e650c39d7962fc8" category="list-text">从一个门户管理目录和表维护。</block>
+  <block id="b4897d8d1c8f3ec9a2195f6497740ae5" category="list-text">在不改变生产环境的情况下，在生产环境旁边进行测试。</block>
+  <block id="6eae8af93238707e382b2f9803d6892c" category="list-text">具有用于 LakeOps 的单独命名空间的 Kubernetes 集群，以及用于门户、LakeOps 服务和目录 Starburst Enterprise 的 Starburst Enterprise 2026.6.0 或更高版本。</block>
+  <block id="fd9d65bcf501ca48259973eb2f8529a2" category="list-text">可以创建存储桶的 StorageGRID 12.1 或更高版本租户，以及策略仅限于该存储桶的用户。</block>
+  <block id="330f7dee2a915c48f35365d0bf0d0d64" category="list-text">通过完整的群集内 DNS 名称到达彼此和 S3 端点的 Pod。在具有两个网络接口的实验室节点上，需要主机路由。</block>
+  <block id="10235e6d26d4f1e1726472b510e325e6" category="list-text">这些表已在门户中注册以进行维护。测试的表很小：一个包含 10 个文件，每个文件一行，另一个在 36 次插入和 4 次删除后包含 565 行。</block>
+  <block id="7b0af282b4466f3dc9b0b2daefb59ae3" category="list-text">请先检查集群和生产版本，只读。</block>
+  <block id="4330faca569b92926aeeeba1d2879b37" category="list-text">在 StorageGRID 中，创建存储桶 lakeops-iceberg、具有受其限制的策略的组以及用户和密钥。检查另一个存储桶是否被拒绝。</block>
+  <block id="abe656f661c93ab8ff483d62f3edf6ed" category="list-text">将密钥存储在 lakeops 命名空间的 Kubernetes 密钥中，并为门户安装 PostgreSQL。</block>
+  <block id="e7c96fd0c92b433c9c3b27aeb8a906d0" category="list-text">安装门户（Starburst Enterprise）并检查其 livez 和 readyz 端点。</block>
+  <block id="80b1a29f3f6c278edf1547247e95131e" category="list-text">安装 LakeOps（icehouse chart）：一个协调节点和两个工作节点。</block>
+  <block id="061064082aad8b24aa8427ff046e3fe5" category="list-text">使用 catalog.management=LIVE 安装 Starburst Enterprise 目录，并在门户中将其注册为后端。</block>
+  <block id="138ee6f6826c93b35e5c6d4818c38bcc" category="list-text">如果节点有两个网络接口，则修复 Pod 到 Pod 的路由（完整 DNS 名称；实验室中的主机路由）。</block>
+  <block id="4cf737b7aadd11af79ee7d37017f5596" category="list-text">创建 Iceberg catalog lakeops 并在门户中注册以进行维护。</block>
+  <block id="da34c103cc8e51240409d8aa00bb15d3" category="list-text">创建表并逐一插入 10 行，从而生成 10 个数据文件。</block>
+  <block id="e95da3ad07e3edc44ff1c2bd43d00f6b" category="list-text">一起重新启动 LakeOps 协调器和工作节点，然后观察文件计数和协调器日志。</block>
+  <block id="a2219088ec523ccd04b145b6be99e70d" category="list-text">检查压实后各行是否完好无损。</block>
+  <block id="681b68c0bc6f328db6a73e67933f6a0b" category="list-text">创建第二个表，插入 5 个批次的 100 行和 20 个单行，并记录行数和文件。</block>
+  <block id="80165042856a585b5e2f0a11ef6043ae" category="list-text">删除行并插入更多行，然后记录行数、总数和文件，包括位置删除文件。</block>
+  <block id="4eed529bb64ed4fd9cf1dba5bf78ecd7" category="list-text">观察文件计数 12 分钟，然后同时重新启动协调器和工作节点，并检查行和文件。</block>
+  <block id="6f0119d5d447f7c168f386d5455791f4" category="list-text">进行第二次重新启动，以便悬空删除清理操作移除残留的删除文件，并检查行和文件。</block>
+  <block id="276c19ea2ee7786fbf97fbb8fc34938d" category="cell">是否可以使用仅限于一个存储桶的密钥运行维护？</block>
+  <block id="4536ac972881c71b7182a62f2ca3500e" category="cell">使用作用域键在 lakeops-iceberg 中成功执行了 Put、get 和 delete 操作。我们尝试的另一个存储桶返回了 AccessDenied。</block>
+  <block id="b43b2bef34edb8a9d401bb4c26438287" category="cell">LakeOps 不需要全网格密钥。为其维护的存储桶提供密钥和策略，使其无法访问该策略之外的存储桶。</block>
+  <block id="e08dadad5f80bf6608fcc3fef01d0e74" category="cell">LakeOps 是否正常启动并注册目录？</block>
+  <block id="0af1f1b36908c7d565c7c4baa7b4e60c" category="cell">门户活动和就绪端点返回 200。门户、LakeOps 协调器、两个工作节点以及目录 Starburst Enterprise 均在 2026.6.0 或更高版本上运行。通过门户 API 注册 lakeops 目录返回 HTTP 201，并且 SHOW CATALOGS 列出了它。</block>
+  <block id="cac272438f9d0d7be6fb8b9256e4f781" category="cell">设置是对您的 Iceberg 目录的一次注册调用，没有数据副本。</block>
+  <block id="0be9a32bcf530da5c0e470a7a7c0cc6c" category="cell">是否在不更改数据的情况下合并小文件？</block>
+  <block id="6dce264f3a36f4d35ae5acf61d907092" category="cell">十次单行插入生成了 10 个数据文件。重新启动后，有 1 个数据文件具有相同的 10 行，且 x 的总和为 45。协调器日志未显示任何拒绝存储的行。</block>
+  <block id="4447985e70751773b8bbbe44bc5a2d86" category="cell">来自涓滴插入或频繁加载的文件合并为一个，答案不变，仅使用范围键。</block>
+  <block id="4b8efdbf2f725962aeaec650d3b71148" category="cell">何时 LakeOps 拾取启动后加载的表？</block>
+  <block id="541410c65acf6124ec2ab86903523e53" category="cell">规划器在首次看到表时，只会对其进行一次规划。在第二次测试中，在规划器启动后加载的表在 10 个文件处停留了 4 分钟，在 36 个数据文件和 12 个删除文件处停留了 12 分钟。重新启动后，它进行了压缩。</block>
+  <block id="6c4e1efc63d82dfa7f30928b2de9e201" category="cell">加载新表后，一起重新启动 LakeOps 协调器和工作节点。将其放在 load runbook 中，否则表将保留其小文件。</block>
+  <block id="ffe38ad471719fc0c831b31e4cb865e8" category="cell">它能否处理混合了 inserts 和 DELETE 语句的表？</block>
+  <block id="fb296a2531348baa601813061164c723" category="cell">mixed_ops （25 个插入，3 个删除，另外 11 个插入和另外 1 个删除）有 36 个数据文件，12 个删除文件和 565 行。重新启动后，它有 1 个数据文件，具有相同的 565 行，sum(val) 27,940，sum(id) 694,140 和相同的按组拆分，并且删除的行未被带入新文件。剩余 10 个删除文件，第二次重新启动将其删除（delete_files_removed=10）。在两次重新启动之间的 9 分钟内，该清理操作没有再次自行运行。</block>
+  <block id="ad0a759f24f4d1646da55b64f29ca8ae" category="cell">压缩可确保具有行级删除的表上的结果正确。清除删除文件需要两遍操作，因此请在维护后检查删除文件计数，如果仍有剩余，请再次运行。</block>
+  <block id="99e9aa2d6d765d1d37af6197267bfb10" category="paragraph">*LakeOps 门户显示的内容。*表格的门户页面报告了 LakeOps 对其执行的操作，下面的两个图显示了两个测试表。对于 compaction_target，页面显示10个压缩文件、1个当前数据文件、0个删除文件和0个错误；压缩删除了10个文件并添加了1个。对于 mixed_ops，它显示了36个压缩文件、1个当前数据文件、565条记录和0个错误；压缩删除了36个文件并添加了1个。页面仍然列出了10个删除文件，即压缩后剩下的10个文件，悬空删除清理在第二次重新启动后删除了这些文件。这两个页面还列出了快照过期、清单文件重写和孤立文件删除；测试没有检查其结果。</block>
+  <block id="594fe6f1159493b4e6854ba71a27e722" category="image-title">LakeOps 门户，compaction_target 表：10 个数据文件压缩为 1 个，无错误。</block>
+  <block id="d7e45c3eece257167036ec918b17f029" category="image-alt">表 compaction_target 的 LakeOps 门户页面：表大小 276 B，记录数 10，过去 30 天内压缩了 10 个文件，回收了 0 B 存储，0 个错误；1 个当前数据文件，0 个删除文件，3 个快照；压缩删除了 10 个文件并添加了 1 个；列出了快照过期、清单文件重写和孤立文件删除；图表显示压缩了 10 个数据文件</block>
+  <block id="f51a29cde9f4870a2ef7156e30055eeb" category="image-title">LakeOps 门户，mixed_ops 表：36 个文件压缩为 1 个数据文件，无错误。</block>
+  <block id="19eb22e72d76922a1e2e98c1d4447b17" category="image-alt">表 mixed_ops 的 LakeOps 门户页面：表大小 13.8 kB，记录数 565，过去 30 天内压缩了 36 个文件，回收了 0 B 存储空间，0 个错误；1 个当前数据文件，10 个删除文件，3 个快照；压缩删除了 36 个文件并添加了 1 个文件；列出了快照过期、清单文件重写和孤立文件删除；图表显示压缩了 36 个数据文件以及压缩的删除文件</block>
+  <block id="c569dd46f0bf690b649cfe5ae8183b15" category="section-title">使用 StorageGRID 进行 GPU 加速的 SQL 分析</block>
+  <block id="aa58740167341314cb7f6ffb5ed55698" category="paragraph">*用例。*分析团队询问 GPU 是否能让数据湖仓上的 SQL 运行得更快，以及能快多少。此用例通过一项测试，针对 StorageGRID 中的 Iceberg 表进行了解答。该测试在比例因子为 100、200 和 300 的 TPC-H 上，比较了一个 CPU 工作节点和一个 NVIDIA A100 工作节点。它在 CPOC（客户概念验证）实验室的 RKE2 Kubernetes 集群上运行，并读取 StorageGRID 网格中的 Iceberg 表。DGX A100 作为带有污点的 GPU 节点加入集群。两个引擎均运行 Starburst Enterprise 2026.6.0。</block>
+  <block id="4639d16393d4613c5ef6af57b8b935ca" category="paragraph">*GPU 测试（TPC-H）。*采用 GPU 执行的 Starburst Enterprise（配备 8 个 A100 40 GB GPU 的 NVIDIA DGX A100）和不带 GPU 的同一版本在 StorageGRID 中的相同 Iceberg 表上运行 22 个 TPC-H 查询。该测试在比例因子 100、200 和 300 下，使用一个查询流将一个 CPU worker 与一个 A100 worker 进行比较，并检查这两个引擎是否返回相同的结果。</block>
+  <block id="186d30eab9ce61dd0c5defd104c0ced5" category="paragraph">*GPU测试设置。*DGX A100（主机s5：2 AMD EPYC 7742，1 TiB内存，Ubuntu 24.04）作为带有污点的GPU节点加入了现有的RKE2集群。NVIDIA GPU Operator v26.7.2暴露了其8个GPU（已安装主机驱动程序580.159.03）。两个Starburst Enterprise版本并排运行：sep-cpu（Lenovo SR630节点s2上的一个worker，2个Xeon Gold 5218R，40核，755 GiB）和sep-gpu（s5上的一个worker和一个A100）。两者都通过Iceberg JDBC目录iceberg_nocache读取StorageGRID存储桶tpch-3tb-iceberg中的Iceberg表。一次运行一个版本。</block>
+  <block id="999b677c78fa990398837f7e76f5740c" category="paragraph">下图显示了运行 GPU 测试的 NetApp CPOC 环境的网络。Lenovo 服务器 s1 至 s4 和 DGX A100（s5）连接到数据/客户端网络（192.168.122.0/24，100 Gb），s1 至 s4 在 POC 网络（10.61.122.0/24）上也有管理链路。AFF A250 在数据/客户端网络上提供 NFS 服务。StorageGRID 节点连接到数据/客户端、网格（192.168.0.0/24）和管理（192.168.2.0/24）网络，S3 端点为<block ref="a9eac01c9813e94be9a49222554c479f" prefix=" " category="inline-code"></block></block>
+  <block id="3faaf8396d40a7343c59b329a23ef9d7" category="image-title">CPOC 网络连接：四个网络上的服务器、DGX A100、AFF A250 和 StorageGRID 节点。</block>
+  <block id="1f8d9432bcb15713a83e5f5af8430154" category="image-alt">运行GPU测试的 NetApp CPOC环境的网络连接，使用 NetApp 网络图标绘制。四个网络中的每一个都显示为交换机图标。POC网络（10.61.122.0/24，1 Gb）负责管理服务器s1至s4（Lenovo SR630，10.61.122.151至.154）和jumphost。DGX A100（s5）具有单独的1 Gb管理连接。数据/客户端网络（192.168.122.0/24，100 Gb）将s1连接到s4（192.168.122.151至.154）、DGX A100（192.168.122.158）、AFF A250（ONTAP 9.19.1，NFS）和StorageGRID节点。StorageGRID 12.1.0（租户POC5856，S3端点<block ref="a9eac01c9813e94be9a49222554c479f" prefix=" " category="inline-code"></block>）具有带有1.86 TB缓存的网关节点sg1200-1、管理节点sg1000-3、六个SGF6212和三个SGF6112全闪存存储节点。网格网络（192.168.0.0/24，100 Gb）和管理网络（192.168.2.0/24，100 Gb）连接StorageGRID节点。</block>
+  <block id="a538dc05e95627c9a98e8628b1e79614" category="image-title">GPU 与 CPU 测试：一个 CPU worker 和一个 A100 worker，StorageGRID 上的 Iceberg 数据。</block>
+  <block id="7e95e35d1df85f9d90a6c81b961cb4b4" category="image-alt">GPU 与 CPU 测试的架构：一个 RKE2 Kubernetes 集群。CPU 版本 sep-cpu 在节点 s2 上运行一个 worker（32 个 CPU 限制），协调器在 s1 上；GPU 版本 sep-gpu 在 DGX A100 节点 s5 上运行一个 worker pod，使用一个 A100 40 GB GPU，其他 7 个 GPU 空闲。两者都通过 Iceberg JDBC 目录读取 StorageGRID 存储桶 tpch-3tb-iceberg 中的 Iceberg 表（模式 tpch_sf100、tpch_sf200、tpch_sf300）；一次运行一个版本。</block>
+  <block id="8c0ecc745144961344d8864f1eeb6d2a" category="image-title">测试 B：在相同的 Iceberg 表上，一个 CPU 工作节点对比一个 A100 工作节点。</block>
+  <block id="8ebe2921decfc327f6be0208c93f7ac6" category="image-alt">一个查询在单工作节点比较中是如何运行的：协调器规划查询，然后由一个 CPU 工作节点（40 核节点上的 32 核 pod 限制，120 GB 查询内存）或一个 A100 工作节点（gpu_execution_enabled=true，GPU 内存池 38.87 GB）运行该查询。22 个查询时间的总和：CPU 在 sf100 下为 132 s，在 sf200 下为 262 s，在 sf300 下为 400 s；GPU 为 140 s、167 s 和 302 s。在任何一个引擎上都没有查询失败（在每个规模下 22 个查询中失败数为 0）。两者都读取 StorageGRID 上相同的 Iceberg 表。</block>
+  <block id="50e5f8b140c83795eda012e8c8f00a71" category="list-text">查找在 StorageGRID 中的相同 Iceberg 表上，GPU 加速的 Starburst 运行 TPC-H SQL 比仅使用 CPU 的 Starburst 更快的情况，以及没有更快的情况。</block>
+  <block id="4472b941b7537d3b7ac4f7fe8c0cb568" category="list-text">在规模系数为 100、200 和 300 的情况下，使用一个查询流将一个 CPU worker 与一个 A100 worker 进行比较，以将引擎与集群大小区分开来。</block>
+  <block id="36cb4e35226f68ead73537664fadafb8" category="list-text">请检查两个引擎对每个都完成的查询返回相同的结果。</block>
+  <block id="81a8523c15c1910ab4f514d20c80bca5" category="list-text">记录每个引擎的故障及其原因。</block>
+  <block id="56c26a293d10a960cdc5ea7a9eabfd23" category="list-text">Iceberg JDBC 目录的外部 PostgreSQL 数据库。</block>
+  <block id="6d9f99a9ee3487987437cdd0f0c34fcf" category="list-text">具有 GPU 节点的 Kubernetes 集群：DGX A100 或带有 NVIDIA GPU 并在主机上安装了 NVIDIA 驱动程序的其他主机。</block>
+  <block id="c0c42e1abf3845f634577fb224c3dd4d" category="list-text">带有设备插件的 NVIDIA GPU Operator（实验室中的 v26.7.2），以及节点标签和污点（实验室中的 starburst/pool=gpu 和 nvidia.com/gpu），因此只有 GPU 版本才能在那里运行。</block>
+  <block id="254c4a6345b75511c1f2e1abf48179a5" category="list-text">GPU 节点与其他节点之间的 Pod 网络路径。</block>
+  <block id="29615021aef0e7a83792adbc211cb944" category="list-text">Starburst Enterprise 2026.6.0 映像的 Starburst 许可证和 Starburst 注册表访问权限。</block>
+  <block id="835d037bdb21fc200a4a15cfcd8a2ad5" category="list-text">加载了 TPC-H 表的 Iceberg JDBC 目录和 StorageGRID 存储桶（tpch-3tb-iceberg）：比例因子 100、200 和 300。</block>
+  <block id="183a0cb00a6c5480a975c9bef66bef02" category="list-text">对于 GPU 测试，将 DGX A100 (s5) 作为带有 starburst/pool=gpu 标签和 taint nvidia.com/gpu=true:NoSchedule 的代理节点加入 RKE2 集群，并修复 s5 与其他节点之间的 pod 网络。</block>
+  <block id="f05b87b6e0266a1ce7dc8356f6681a33" category="list-text">使用 driver.enabled=false 和 toolkit.enabled=false（使用主机驱动程序和容器运行时）安装 NVIDIA GPU Operator v26.7.2，并检查 s5 是否提供 8 个 nvidia.com/gpu。</block>
+  <block id="ae00b2bcb8665a273122a39cd97e6fd8" category="list-text">使用 Iceberg JDBC 目录 iceberg_nocache，从相同的 Starburst Enterprise 2026.6.0 chart 和 values 安装 CPU 版本 sep-cpu（一个 worker，在 s2 上）和 GPU 版本 sep-gpu（一个 worker，在 s5 上有一个 A100）。</block>
+  <block id="d1520c7ec77840d3a596310c1c6e2de3" category="list-text">打开 GPU 执行：在每个 GPU 会话中设置隐藏会话属性 gpu_execution_enabled=true。</block>
+  <block id="c769cd5d2cb3900a09167c00af0895c3" category="list-text">从 Starburst tpch 生成器使用 CREATE TABLE AS 加载 tpch_sf100、tpch_sf200 和 tpch_sf300，并将行计数与生成器进行比较。</block>
+  <block id="a0ffdd1506b055b2183f3da5602edd31" category="list-text">在每个版本上使用一个流，以比例因子 100（3 次运行）、200（2 次运行）和 300（2 次运行）运行 22 个查询，然后比较结果。</block>
+  <block id="8236d9a5a1950ad30b243f0a82105452" category="paragraph">*一个 CPU 工作节点对比一个 A100 工作节点（TPC-H，比例因子 100、200 和 300）。*该表列出了查询时间的总和。</block>
+  <block id="fe3f7433255c3b76dbc89995f41c18ff" category="cell">比例因子</block>
+  <block id="f1372305877f785aaefbdb302de6c9c3" category="cell">CPU，1 个工作节点</block>
+  <block id="8a517fa2d44d3d95264e95d785830da4" category="cell">GPU，1 个工作节点</block>
+  <block id="b4a9f808deea8905ebe07a07e14e35b8" category="cell">CPU 时间/GPU 时间</block>
+  <block id="bc5149d46139334dfae2093fac236da0" category="cell">运行失败，CPU / GPU</block>
+  <block id="53d835f2d3b7796ac5471b206f8cb550" category="cell">已统计查询数</block>
+  <block id="a8c70fb21cd5ca933088b68ada40d199" category="cell">sf100</block>
+  <block id="65ded5353c5ee48d0b7d48c591b8f430" category="cell">132</block>
+  <block id="1385974ed5904a438616ff7bdb3f7439" category="cell">140</block>
+  <block id="1421ba6605a25d36dbfdbcff8071f788" category="cell">0.94</block>
+  <block id="b60183f6899f8b04902a4753633bab06" category="cell">0 / 0</block>
+  <block id="84b3ff26258f276d21861d82da23900e" category="cell">22（3 次运行的平均值）</block>
+  <block id="5ec1c16f3cd87a34e4c039ae7ebed52f" category="cell">sf200</block>
+  <block id="36660e59856b4de58a219bcf4e27eba3" category="cell">262</block>
+  <block id="5878a7ab84fb43402106c575658472fa" category="cell">167</block>
+  <block id="8faa6e0277f2ad68c0ded1ec0fbc62ee" category="cell">1.57</block>
+  <block id="04604ab07dfa646d781b187e60102e5e" category="cell">22（2 次运行的平均值）</block>
+  <block id="29105afadacfab890a8f32365dd42b55" category="cell">sf300</block>
+  <block id="18d8042386b79e2c279fd162df0205c8" category="cell">400</block>
+  <block id="577bcc914f9e55d5e4e4f82f9f00e7d4" category="cell">302</block>
+  <block id="5dc1a4ca438f073ddf39d00db775aa3d" category="cell">1.33</block>
+  <block id="9917776a2ef34dca1bc5bec4704f1bc6" category="paragraph">*数字显示的内容。*时间是查询时间的总和，而不是整个运行的实际时间。在每个比例因子上，所有 22 个查询的结果都匹配。GPU 在比例因子 200（1.57 倍）和比例因子 300（1.33 倍）时速度更快，在比例因子 100（0.94 倍）时速度更慢。在比例因子 200 时，22 个查询中有 13 个查询的 GPU 速度更快，在比例因子 300 时有 10 个。Q9 和 Q13 解释了大部分增益：在比例因子 200 时，它们在两个引擎之间的 95.0 秒差距中节省了 73.8 秒（78%）。在比例因子 300 时，它们节省了 99.5 秒，这超过了 98.4 秒的整个差距，因此在其他 20 个查询中，两个引擎处于同一水平（CPU 273.6 秒，GPU 274.7 秒）。在 9 个查询（Q1、Q3、Q4、Q5、Q9、Q10、Q13、Q21 和 Q22）中，GPU 在两个比例因子上都更快，在 8 个查询（Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20）中，CPU 在两个比例因子上都更快，每个查询在 CPU 工作节点上均不到 20 秒。Q8、Q14、Q16 和 Q18 仅在比例因子 200 时在 GPU 上更快，而 Q7 仅在比例因子 300 时更快。“客户获得什么”一节的最后一个表列出了 GPU 更快的每个查询。</block>
+  <block id="34a4b7c7094bf362a0a779f332a3a3b0" category="section-title">客户获得的收益</block>
+  <block id="8858ba009e17c480cdcb3b7ab673b465" category="paragraph">这些测试比较了在 StorageGRID 中相同的 Iceberg 表上仅使用 CPU 和使用 GPU 加速的 Starburst。下面的图表、表格和插图显示了 GPU 带来性能提升的场景，以及 CPU 表现相当或更好的场景。</block>
+  <block id="048ebf1ae2953686bacd972beb08342a" category="image-title">每个比例因子下的 GPU 加速：CPU 时间除以 GPU 时间，在 1x 右侧 GPU 速度更快。</block>
+  <block id="d44885184a3db9755de88f8aae42e738" category="image-alt">GPU 加速的水平条形图，CPU 时间除以 GPU 时间，对数刻度上的参考线为 1x：sf100 0.94x（CPU 132.0 s，GPU 140.1 s），sf200 1.57x（CPU 262.3 s，GPU 167.3 s），sf300 1.33x（CPU 400.0 s，GPU 301.6 s）。各一个 worker，22 个查询，每个查询的结果均匹配。</block>
+  <block id="f6c0e3a1c3cfabd32ae8d3ae741fcf0a" category="cell">比较</block>
+  <block id="52f9ec21735243ad9917cda3ca077d32" category="cell">GPU</block>
+  <block id="504fca75d6482ca6250fc2ee37a26e54" category="cell">含义</block>
+  <block id="4d96801a6c22185058016a3ece8e4d50" category="cell">各 1 个工作节点，sf300，22 次查询</block>
+  <block id="977e5fece56f665dbf6e0e34d97c4cbb" category="cell">400.0 秒</block>
+  <block id="0a191d2fb3003e60a0404a929650dbc0" category="cell">301.6 秒</block>
+  <block id="298bf1f026ba48622d8ad4549f398a1e" category="cell">GPU 速度快 1.33 倍，并且在 22 个查询中有 10 个查询速度更快</block>
+  <block id="bb62dd8a3bdd3f3800c3f2b2e622c82a" category="cell">各 1 个 worker，sf200，22 个查询</block>
+  <block id="fee7542b21b5440a00ef9464b73a9fca" category="cell">262.3 秒</block>
+  <block id="5d3536d42a60584751a728d64ec8a227" category="cell">167.3 秒</block>
+  <block id="f691f5650f6c8fd562312004bb6c1bac" category="cell">GPU 速度提升 1.57 倍，且在 22 个查询中有 13 个查询速度更快</block>
+  <block id="25dde3aef6e3bcd2c73d86a531ef005b" category="cell">各 1 个 worker，sf100，22 次查询</block>
+  <block id="b4832ef8e207d9e22705857921c1b63a" category="cell">132.0 秒</block>
+  <block id="dbb3d8b4bd53efc5102147a63702e0f3" category="cell">140.1 秒</block>
+  <block id="189801794dd05acb2913a169d6e6d489" category="cell">CPU 速度快 1.06 倍（GPU 速度为 0.94 倍）</block>
+  <block id="47940f05a7c9b7050adcd3357ba79d65" category="cell">仅查询 9，sf200，每个 1 个 worker</block>
+  <block id="6d5d15f605833acfe81c8774c822024d" category="cell">75.3 秒</block>
+  <block id="06071ce5a0ac43009ae0e0c97f0c8069" category="cell">11.4 秒</block>
+  <block id="33cab4bf81f90605cd872bc499befc8a" category="cell">GPU 速度提高 6.58 倍（sf300 时提高 5.00 倍）</block>
+  <block id="99c6b72462a7e1bf10aad640ee526f86" category="image-title">客户通过 StorageGRID 和 Starburst 获得的内容：一个数据副本、两个引擎和测量结果。</block>
+  <block id="9a9ebc5c461c813fd5efafc8dfecb0e9" category="image-alt">值映射。左：NetApp StorageGRID 保存数据的一个副本，即开放式 Parquet 文件中的 Iceberg 表，由两个引擎读取，无需复制数据。中：Starburst Enterprise SEP 2026.6.0 具有 CPU 版本（1 个 CPU 工作节点）和 GPU 版本（1 个 NVIDIA A100 工作节点），在每个规模的 22 个查询中，有 22 个查询的结果匹配。右：在 sf200 时快 1.57 倍，在 sf300 时快 1.33 倍，在 sf100 时为 0.94 倍，其中小数据和短查询（Q2、Q6、Q11、Q12、Q15）有利于 CPU。</block>
+  <block id="31233a78d3dd6aa6f1eb62ae6ca6ba75" category="paragraph">在比例因子 300 下，在 22 个查询中的 10 个查询中，一个 A100 比一个 CPU 工作节点更快，而在其余 12 个查询中，CPU 更快。</block>
+  <block id="2af1a62768c67d15c6d2133b18cc7189" category="image-title">在比例因子为 300 时，单个 A100 相比单个 CPU 工作节点的每次查询加速比。</block>
+  <block id="4b3b6620a4191f35481222f95fabe87b" category="image-alt">sf300处每个查询加速的条形图，对数刻度上的CPU时间除以GPU时间，一个CPU工作节点对一个A100工作节点，2次运行的平均值。在22个查询中，有10个查询的GPU速度更快：Q1 1.23x、Q3 1.08x、Q4 1.24x、Q5 1.57x、Q7 1.35x、Q9 5.00x、Q10 1.60x、Q13 3.62x、Q21 1.15x、Q22 1.22x。在其他12个查询中，CPU速度更快，例如Q2 0.43x、Q11 0.46x、Q15 0.58x、Q12 0.68x。</block>
+  <block id="2e87bcf21a13ea7e09df5366061f0f59" category="paragraph">在比例系数为 200 时，在 22 个查询中的 13 个查询中，一个 A100 比一个 CPU 工作进程更快，而在其他 9 个查询中，CPU 更快。</block>
+  <block id="fc886baae26c0bb420cb42a650e11bcd" category="image-title">在比例因子为 200 时，一个 A100 相比一个 CPU 工作节点的每次查询加速比。</block>
+  <block id="bbae80cca6f2e27425396bb6887d13d6" category="image-alt">sf200 处每个查询加速比的条形图，对数刻度上的 CPU 时间除以 GPU 时间，一个 CPU 工作节点对一个 A100 工作节点，2 次运行的平均值。GPU 在 22 个查询中的 13 个上速度更快：Q1 1.31x、Q3 1.20x、Q4 1.28x、Q5 1.92x、Q8 1.11x、Q9 6.58x、Q10 1.98x、Q13 4.38x、Q14 1.14x、Q16 1.34x、Q18 1.12x、Q21 1.39x、Q22 1.60x。CPU 在其他 9 个查询上速度更快，例如 Q12 0.58x 和 Q15 0.66x。</block>
+  <block id="17e47f1495bc6388ae4afac899abe187" category="paragraph">下表列出了在比例因子 200、比例因子 300 或两者（2 次运行的平均值）下，GPU 比 CPU 更快的每个查询。加速比是 CPU 时间除以 GPU 时间。在 9 个查询（Q1、Q3、Q4、Q5、Q9、Q10、Q13、Q21 和 Q22）中，GPU 在两个比例因子下都更快。仅在 Q8、Q14、Q16 和 Q18 上，它在比例因子 200 时更快，而仅在 Q7 上，它在比例因子 300 时更快。在 Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20 上，CPU 在两个比例因子下都更快</block>
+  <block id="6b3c348d2bf8ceaad96d0b7fff5a55e5" category="cell">sf200 CPU</block>
+  <block id="d8c667ca542143596827595d48c4fba4" category="cell">sf200 GPU</block>
+  <block id="cbbae2a8061836c5b9950e1a7b9a83ac" category="cell">sf200 加速</block>
+  <block id="6be7d6d6de9e148983c533ec252c627d" category="cell">sf300 CPU （s）</block>
+  <block id="1c987ab8680760a652b387c6cfb36184" category="cell">sf300 GPU（s）</block>
+  <block id="c9e2d28ec3c7b421f1ca396771ffe81c" category="cell">sf300 加速</block>
+  <block id="71195e968353c40da8dac1014a3c6699" category="cell">GPU 速度更快</block>
+  <block id="8860370af76c01de5337d4626c2678f4" category="cell">Q1</block>
+  <block id="d0201c3c7c67230ad82ad841f7c8e260" category="cell">7.4</block>
+  <block id="f1867131d82f2256b4521fe34aec2405" category="cell">5.7</block>
+  <block id="53badcc970ec57b3ecdf3d7b3a6ad41a" category="cell">1.31</block>
+  <block id="3c9435015579e19dc2fb6312a2258ab5" category="cell">11.4</block>
+  <block id="7391a7cd9aaad0e97cd0084d95a4c0fd" category="cell">9.3</block>
+  <block id="579c4c7f58e485e8ccfc73e08903a08c" category="cell">1.23</block>
+  <block id="80eec44a5c41ca460c255de8175aa605" category="cell">sf200 和 sf300</block>
+  <block id="4eebf705200f6e823ef85d95711c3a6c" category="cell">Q3</block>
+  <block id="43784ec2c1aaa42346ed96f22c8410b6" category="cell">9.2</block>
+  <block id="971455e5b307f416baac0cb24b710792" category="cell">7.7</block>
+  <block id="9dcc9bfbf9010d9b3df86f3f2ae7cb6f" category="cell">1.20</block>
+  <block id="87417949f0363b098e3247d701a46d59" category="cell">14.8</block>
+  <block id="3e915318a945d82cd8d095c741e4af88" category="cell">13.7</block>
+  <block id="4d3bfbc9eb982e9479274bba714a06a6" category="cell">1.08</block>
+  <block id="966242192147c8f490bf262b04a7970e" category="cell">Q4</block>
+  <block id="9b402891c0d38b9c654dcfa36df9d722" category="cell">8.6</block>
+  <block id="c3e22f2ae1ddef844509890f97faa80b" category="cell">6.7</block>
+  <block id="0f07773d1d3bbe9fd494333211f6feaa" category="cell">1.28</block>
+  <block id="195863009ffa903e83ad7fd7e7db63b1" category="cell">12.0</block>
+  <block id="7abc61fa9bed8070eae89516d6382d99" category="cell">1.24</block>
+  <block id="8825b9eec2db9f210f8adeb4755d4f07" category="cell">Q5</block>
+  <block id="6ba14e8c4ecc853a0411ce66668fa103" category="cell">15.9</block>
+  <block id="5e20d6ed7744f334ad7deb3cea4d5905" category="cell">8.3</block>
+  <block id="15f6ee66a43d283ddae5fbfdd7243302" category="cell">1.92</block>
+  <block id="b11323ff2430476e4d60faf50cbb512a" category="cell">23.2</block>
+  <block id="50f2ff5882fefbdc6423ee956ff87a6f" category="cell">Q7</block>
+  <block id="845e85fa64a2d6037055beba19fe0bd8" category="cell">8.5</block>
+  <block id="df2d63ede5fb09b84a9c04bed3da308f" category="cell">19.7</block>
+  <block id="c8db6b584c8dcb25982bde0c566a0fbe" category="cell">14.6</block>
+  <block id="18dbe41f3bb7b0e11c6c9189de226b05" category="cell">1.35</block>
+  <block id="6b6359d3b2382c36bff903d5f32842c6" category="cell">仅限 sf300</block>
+  <block id="1f28ca9c2ed88cf594e53a98bcc02955" category="cell">Q8</block>
+  <block id="4f7dd0fe0940df4a5fda327a4ee4ddbd" category="cell">9.8</block>
+  <block id="76da8e16b4b35b8424eb298d2b37d666" category="cell">8.8</block>
+  <block id="cb9cc8981898224a2fe45ac6ff7d4244" category="cell">1.11</block>
+  <block id="2adf0f87cbb1b53ddb72e7d6c53d1843" category="cell">14.9</block>
+  <block id="7a2cd0697053432540bbb96552ce09a7" category="cell">16.2</block>
+  <block id="1a7f9ed05590c6c34722858a5a99ed0c" category="cell">0.92</block>
+  <block id="2b9a58f5fa55875e8b1b7194ff7c3e0a" category="cell">仅限 sf200</block>
+  <block id="a300833e9a636d96af8c71e36438765c" category="cell">Q9</block>
+  <block id="e2b1bd9d4a508ecb63f255f55c4448da" category="cell">75.3</block>
+  <block id="d92d2ee246cc6d7db6c80e5e15045eee" category="cell">6.58</block>
+  <block id="925ed5e414d868c1f2aa9de47293a433" category="cell">105.8</block>
+  <block id="7d7a07fac8305cbb7818662d53bfb925" category="cell">21.2</block>
+  <block id="51d726b7c54c7cc98e1d092be83866f1" category="cell">5.00</block>
+  <block id="042cac6fc38283ed4a9e40e72de6fb5e" category="cell">Q10</block>
+  <block id="335be446d650930b1cfc4e2b04b7c530" category="cell">17.6</block>
+  <block id="4407c95e5daa7102b34d0879e4eb12ed" category="cell">8.9</block>
+  <block id="dba369681339c452f1f145393dd859aa" category="cell">1.98</block>
+  <block id="24e8f726c6dea4ae2c4e356fec2d5cbc" category="cell">25.8</block>
+  <block id="3c5825a0d4bdb85c67182ef89bc9c7eb" category="cell">16.1</block>
+  <block id="1459e8c12c35828d12b750136a5dd521" category="cell">1.60</block>
+  <block id="e90925e125311435fe51d138a241a76d" category="cell">Q13</block>
+  <block id="e76af95319f03251bdf6c3771f39afbe" category="cell">12.8</block>
+  <block id="96e5a788338a9dc15622277ad22e316c" category="cell">2.9</block>
+  <block id="27579832aefeab09b92d03cfb4ea616c" category="cell">4.38</block>
+  <block id="2a334d66a6a7201bef34c673b3a80043" category="cell">20.6</block>
+  <block id="58eb39ada71aa1746dc2095556b8701f" category="cell">3.62</block>
+  <block id="b170605fec9f4602c1df59f14d838a51" category="cell">Q14</block>
+  <block id="622fbbcf746903b903f2af5462c8550a" category="cell">4.9</block>
+  <block id="a16b0b39889181577ded41b49cd80b1b" category="cell">4.3</block>
+  <block id="9f281f23fa0eaa9fab3de640f4c4ed29" category="cell">1.14</block>
+  <block id="6924f66d3c42e6c8f021dc7c8693ba4c" category="cell">7.3</block>
+  <block id="9b185eba3656e2a8aad8774a278b083f" category="cell">0.99</block>
+  <block id="3b78ce51c72be392d42462ea0acfecda" category="cell">Q16</block>
+  <block id="acff46b161a3b7d6ed01ba79a032acc9" category="cell">3.2</block>
+  <block id="1a18da63cbbfb49cb9616e6bfd35f662" category="cell">2.3</block>
+  <block id="24caf2a1ab226ee53800559422ccd52b" category="cell">1.34</block>
+  <block id="4fb437564892944d73f87c822342e2bb" category="cell">4.8</block>
+  <block id="9f41f9f1c434718ae6e50ffba61152d0" category="cell">6.0</block>
+  <block id="fc007061de5f4b4705fef7116b87c01a" category="cell">0.80</block>
+  <block id="c944345d5042f190e2f8f53018dac579" category="cell">Q18</block>
+  <block id="dcfc3fee77e49b78055d7bef2ae2ad4f" category="cell">13.3</block>
+  <block id="c6212b6d079e51775325d71a93c79c3e" category="cell">11.8</block>
+  <block id="b12cb2f95b2516af000240d2ebc65c26" category="cell">1.12</block>
+  <block id="9bfd0a8df0d02679f02a45b507f64385" category="cell">21.0</block>
+  <block id="c148b7ef28194f322fffa8af67ab5a28" category="cell">21.4</block>
+  <block id="5a01f7b0f3c45c7ecda1bdeb54968ce0" category="cell">0.98</block>
+  <block id="cf76aa250e026822e22e595be8cf0b36" category="cell">Q21</block>
+  <block id="da52bfa40cb13cd6c4fad33c0fa8e017" category="cell">31.4</block>
+  <block id="e78ae6154647d16765940e5a969fbae2" category="cell">22.6</block>
+  <block id="7515cd4d167f5b62506f64b71f768fb9" category="cell">1.39</block>
+  <block id="36801ad46a25422413edbd45209bf09d" category="cell">46.4</block>
+  <block id="6e5725dd94d30caa905162ebf8cf41c8" category="cell">40.2</block>
+  <block id="0083e57a258edd18b949d3afbf6cfc2a" category="cell">1.15</block>
+  <block id="02ad5f74ebf198be5bc0d14a4943e176" category="cell">Q22</block>
+  <block id="66aa0b173104355df724f8ed2101f575" category="cell">5.4</block>
+  <block id="f9a97ed4e88eeab44f2693afa0eb2089" category="cell">4.4</block>
+  <block id="a0b6088d1b3816cbfcb6fac444185aab" category="cell">1.22</block>
+  <block id="7bfa30721c5e726ff17e3f972237a82c" category="cell">引擎</block>
+  <block id="ad5a395373e36bc2004316c32bf62286" category="cell">这些测试中的证据</block>
+  <block id="d2dc093a638f64e0dd1d984cf21f0b9c" category="cell">大型表格上的大型连接和聚合（sf200 和 sf300 上的 Q9、Q13、Q5 和 Q10）</block>
+  <block id="f6461697a50df917965a18ec11ddf2ef" category="cell">一个 A100 在每一项上均击败了一个 CPU 工作节点，快 1.57 到 6.58 倍。“客户收益”一节的最后一张表格列出了 GPU 速度更快的所有查询。</block>
+  <block id="380ddfd448af1e8722a0ca1799650f21" category="cell">小数据（sf100）或短查询（在 CPU 工作节点上低于 20 秒：Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20）</block>
+  <block id="a5914a643f9b9c0dcc80f185bc07a24c" category="cell">CPU 在 sf200 和 sf300 时的速度一样快或更快（GPU 在 sf100 时的速度为 0.94 倍）</block>
+  <block id="0c9721b223ac794ecae12688b3bfbcc0" category="cell">以上任意一项</block>
+  <block id="9e70a5d3dab1960c04b55a29f310331e" category="cell">要么</block>
+  <block id="9814ecc94f9877718e7701618acdad53" category="cell">两个引擎都读取 StorageGRID 中相同的 Iceberg 副本，因此该选择不需要复制数据</block>
+  <block id="80f832a99de9fd4dbf456bed4e8c447f" category="paragraph">实验室分别运行 CPU 和 GPU 版本，并使用 session 属性 gpu_execution_enabled=true 开启 GPU 执行。它没有测试两个版本之间的自动按查询路由。</block>
+  <block id="f978d6a1e8d9e54a45451021fdbfdc74" category="paragraph">*购买前已知的限制。*在两种缩放因子下，CPU 在 Q2、Q6、Q11、Q12、Q15、Q17、Q19 和 Q20 上的速度更快。该测试在每个版本上使用一个 worker，缩放因子为 100 到 300，以及一个查询流。它没有尝试其他 GPU 型号、为一个查询使用多个 GPU、多个查询流，或者大到足以超出 38.87 GB GPU 内存池的数据集。</block>
+  <block id="d57153a5742564db4fca916486547cdb" category="summary">主实验室和 CPOC 环境中使用的硬件和软件。</block>
+  <block id="7b0c300137af3a47c330c305c496cdeb" category="doc">附录 B. 技术要求</block>
+  <block id="e2baa5a8b99a90995eeaf0447945b373" category="paragraph">本节介绍 Starburst Enterprise 和 NetApp StorageGRID 解决方案的技术要求。</block>
+  <block id="11506566794bbdc3504eb9ae99d097fd" category="paragraph">本指南中的测试在两个环境中运行。用例 1 至 4（数据网格、数据联合、多引擎和 LakeOps）在主实验室中运行，在一个 Kubernetes 集群和一个三站点 NetApp StorageGRID 网格上运行。GPU 测试在 NetApp CPOC 环境中运行，在其自己的 RKE2 集群和 StorageGRID 网格上运行（请参阅附录 A 中 GPU 用例的 CPOC 网络图）。下面的两个表格列出了所有用例中使用的硬件和软件。它们描述了测试环境，而不是规模估算指南。</block>
+  <block id="deefe12e49e5ac3a6420ac9e0e906661" category="section-title">实验室硬件配置</block>
+  <block id="66f10116bf4812d85be3663def02d668" category="paragraph">下表列出了实验室硬件。前五行是主环境：Starburst、LakeOps、Spark 和 Spark Operator 在 Kubernetes 服务器上运行，表数据存储在 StorageGRID 网格上。以“GPU 测试环境”开头的行是第二个环境。</block>
+  <block id="a03d11fb6397ca0c95fc3b05f168c51f" category="cell">Kubernetes 工作服务器：64 个逻辑 CPU，188 到 251 GiB 内存，Ubuntu 22.04。</block>
+  <block id="dfd3870c3915a86dfd7953d5559ce44c" category="cell">具有 kubectl、Helm、AWS CLI 和 python3 的管理主机：64 个逻辑 CPU，219 GiB 内存，Ubuntu 22.04。</block>
+  <block id="a61cd3d8304ca3dcee6189a5ed1d2812" category="cell">NetApp StorageGRID SG5712 存储节点设备。</block>
+  <block id="d06bd0ea6a884634260bc4e11d041bb5" category="cell">9（每个站点 3 个）</block>
+  <block id="e2f2bee9ec127788ac784a8d45a46a53" category="cell">NetApp StorageGRID SG100 设备，用作管理节点（2）或网关节点（1）。</block>
+  <block id="1e7bd2dbec60b511ec34e0463e353561" category="cell">3 （每个站点 1 个）</block>
+  <block id="59c3299b5c1e23403b2444a9ade41ea4" category="cell">站点 DC1 的 NetApp StorageGRID 虚拟管理节点（VM）。</block>
+  <block id="2d9ebb2112280c190006e83cd7540d3e" category="cell">GPU 测试环境：NetApp StorageGRID 管理节点 sg1000-3。</block>
+  <block id="94db158143637605fb0d1bb814360c87" category="cell">GPU 测试环境：NetApp StorageGRID 全闪存存储节点，6 个 SGF6212（sgf6212-1 至 sgf6212-6）和 3 个 SGF6112（sgf6112-10 至 sgf6112-12）。</block>
+  <block id="29c1d5d63c7790593cafba9bad704aaa" category="cell">9（6个SGF6212，3个SGF6112）</block>
+  <block id="8ed9397e484eb51b4248efae67309704" category="cell">GPU 测试环境：具有 1.86 TB 缓存的 NetApp StorageGRID 网关节点 sg1200-1，用于缓存运行。</block>
+  <block id="3f4b7c5d2c7e4e14c65aea3af67c54d9" category="cell">GPU 测试环境，CPU 基线：四台 Lenovo SR630 服务器（s1 至 s4），每台服务器均配备 2 个 Xeon Gold 5218R CPU（40 核，80 线程）和 755 GiB 内存。CPU worker 在 s2 上运行。</block>
+  <block id="ed1c9f5ebeb77bb4e294826156b4fac6" category="cell">4 （s1 至 s4）</block>
+  <block id="7e329c4c34195dec4ab915d6767b88d8" category="cell">GPU 测试环境，GPU 节点：NVIDIA DGX A100（主机 s5），配备 8 个 NVIDIA A100-SXM4-40GB GPU（每个 40 GB）、2 个 AMD EPYC 7742 CPU（128 核）、1 TiB 内存、Ubuntu 24.04 和 NVIDIA 驱动程序 580.159.03。GPU 测试使用了八个 GPU 中的一个。</block>
+  <block id="3497f182efda20573b00e66301fe3490" category="cell">1（s5）</block>
+  <block id="f84149581b0bdcba00fda87a25a497c1" category="cell">GPU测试环境：NetApp AFF A250（ONTAP 9.19.1），通过pNFS导出共享的1 TB FlexGroup卷（/poc/shared）。</block>
+  <block id="52897c19afd674a162668b051a4a81a4" category="paragraph">下表列出了测试中使用的软件。本指南针对每个用例均以 Starburst Enterprise 2026.6.0 或更高版本为目标，作为协调器、工作节点和 LakeOps 的统一版本。数据网格、数据联邦和多引擎测试在 Starburst Enterprise 上运行。LakeOps 在同一集群的独立命名空间中的 Starburst Enterprise 上运行。GPU 测试在 CPOC 集群上的 Starburst Enterprise 2026.6.0 上运行。其行以 CPOC 开头。Starburst 指出，2026.6.0 涵盖了早期版本。</block>
+  <block id="e4600f2097324caabbef9b6a78ac29a3" category="cell">NetApp StorageGRID 12.1.0。</block>
+  <block id="7620e5e3223703a2517c30363bd15a2d" category="cell">1 个网格，3 个站点</block>
+  <block id="0faa225c1537e7050448924c22eaf30c" category="cell">Kubernetes 服务器和管理主机上的 Ubuntu Linux 22.04。</block>
+  <block id="99e048a8122d094b9ca82c4905288325" category="cell">4 台服务器</block>
+  <block id="d196b117c9df0befb61e0c300d54884a" category="cell">Kubernetes 1.30.14 与 containerd 2.2.1。</block>
+  <block id="7aa8a959c96e1110dec626252c9be3b5" category="cell">1 个集群</block>
+  <block id="0376e83a543e07cf9efde1cebe3385bd" category="cell">Starburst Enterprise：协调器和工作节点（Helm chart starburst-enterprise）。</block>
+  <block id="7e3edd4e8d8eb3f5dbbfe2cc187a028d" category="cell">1 个协调节点，2 个工作节点</block>
+  <block id="1de588af971e33fe71404a74b44f9e19" category="cell">Starburst 控制平面：Starburst 门户和 Glue API 目录。</block>
+  <block id="54d9192439dca6a6e8f5e5ac80c34baf" category="cell">1 个部署（2 个门户副本）</block>
+  <block id="62d6a6e55faeefa32d2dee0bec423e9f" category="cell">Starburst Enterprise 上的 Starburst LakeOps（命名空间 lakeops）：门户、LakeOps 协调器和工作节点（icehouse chart），以及 Starburst Enterprise 目录。</block>
+  <block id="05700ef40ee1b374fa43ce5cad405a28" category="cell">1 个门户，1 个 LakeOps 协调节点，2 个 LakeOps 工作节点，1 个目录 Starburst Enterprise 协调节点，2 个目录 Starburst Enterprise 工作节点</block>
+  <block id="2d8530e814d2a514d364804d60f9a76a" category="cell">PostgreSQL 16，LakeOps 门户数据库（实验室中没有持久卷）。</block>
+  <block id="c96fe4c9bc23e790e7a58d064bfee351" category="cell">PostgreSQL，数据联盟测试中的实时源（只读角色）。</block>
+  <block id="b69dbfc5761a7217f0ae9322b079586d" category="cell">带有 Iceberg 1.11.0（容器映像）和 Spark Operator 2.5.2 的 Apache Spark 3.5.9。</block>
+  <block id="063fda5e08409cf2ed2e97f5cac2ac2e" category="cell">1 个镜像，1 个操作员</block>
+  <block id="d4e80b79123c063b2d0aa7205470ee6b" category="cell">Apache Flink 1.20.5。</block>
+  <block id="029bb204a6b8888102c8b4575783c201" category="cell">管理主机工具：AWS CLI 2.31.31、kubectl 1.28.2、Helm 4.3.1 和 python3 3.11。</block>
+  <block id="9075f18d47fd1bdaad2f3b9e7af8cf67" category="cell">1 台主机</block>
+  <block id="f54c17815dfb371c040a34f32f77e0b6" category="cell">CPOC GPU 与 CPU 测试：用于 Iceberg JDBC 目录的 PostgreSQL（部署 iceberg-pg，20 Gi Longhorn 卷）。</block>
+  <block id="b3942b6bfa786abaa0f434ee84a0c05d" category="cell">CPOC GPU 与 CPU 测试：在 RHEL 10.2 上使用 containerd 2.3.4 的 RKE2 v1.36.4{plus}rke2r1，并将 DGX A100（s5，Ubuntu 24.04）添加为代理节点。</block>
+  <block id="870f42961b0ff99bbe29134ab2aa0305" category="cell">1 个集群，5 个节点</block>
+  <block id="18ed2ed52ff5ff550a647b4cd20bb656" category="cell">CPOC GPU 与 CPU 测试：NetApp StorageGRID 12.1.0（租户 POC5856，S3 端点<block ref="a9eac01c9813e94be9a49222554c479f" prefix=" " category="inline-code"></block>）。</block>
+  <block id="35d2f09eb30a687a4eac94bfdf7368ac" category="cell">1 个网格</block>
+  <block id="8ccf3874275514e448f184404d020a57" category="cell">CPOC GPU 与 CPU 测试：NVIDIA GPU Operator v26.7.2，主机驱动程序为 580.159.03（驱动程序和容器工具包不由 Operator 管理，MIG 管理器已禁用）。</block>
+  <block id="d6741b37f5924a22d9a10ccb1384954d" category="cell">1 个操作员</block>
+  <block id="9ea899bcb59a69f7d21f0bd1ae49290b" category="cell">CPOC GPU 与 CPU 测试：Starburst Enterprise 2026.6.0 作为两个 Helm 版本：sep-cpu（CPU worker）和 sep-gpu（GPU 执行，每个 worker 一个 A100），带有隐藏会话属性 gpu_execution_enabled=true。</block>
+  <block id="bc0b02a990bd6b6f388c6992173b362e" category="cell">sep-cpu：1 个协调器，1 个工作节点；sep-gpu：1 个协调器，1 个工作节点</block>
+  <block id="591ea8987e9b80c0917d1b4aef1f5f8e" category="cell">CPOC GPU 与 CPU 测试：Iceberg JDBC 目录 iceberg_nocache（PostgreSQL 元数据），其中包含 StorageGRID 存储桶 tpch-3tb-iceberg 中的数据。</block>
+  <block id="cfce581f6f898e1aa6ea34fe1213ab3e" category="cell">1 个目录</block>
+  <block id="797ca2e9340c39645eede25a636908d0" category="cell">CPOC GPU 与 CPU 测试驱动程序：Python Trino 客户端、22 个 TPC-H 查询以及运行查询并比较结果的辅助脚本。</block>
+  <block id="2d6cd6ede1042f00cc337a675a163a9b" category="cell">1 台主机（CPOC 主节点）</block>
+  <block id="3fd114dddc84c38374888e890bd6c588" category="summary">主实验室是如何设置的，首先是 NetApp StorageGRID，然后是 Kubernetes 上的 Starburst Enterprise。</block>
+  <block id="8fb06e674bc84ff87deb6542e842bc51" category="doc">附录 C. 部署程序</block>
+  <block id="da5773e30b6d40873a792bb8313ffe22" category="paragraph">本章介绍如何设置主实验室：首先是 NetApp StorageGRID，然后是 Kubernetes 上的 Starburst Enterprise。首先执行 StorageGRID，因为 ILM 会在写入对象时放置对象。在加载第一个表之前，存储桶、ILM 规则和活动策略必须存在。用例部分提供了每个测试的额外步骤，技术要求一章列出了版本。</block>
+  <block id="8a9e4edec215d7de94b20a8e03147044" category="paragraph">这些值是主要的实验室值（用例 1 到 4）：S3 和 STS 端点为<block ref="8702ed6d7788eb6b300c5201ea4f645c" prefix=" " category="inline-code"></block>（纯 HTTP），区域为 us-east-1。请使用您自己的地址，并在生产环境中使用 HTTPS。未显示访问密钥、Starburst 许可证和注册表凭据。请将它们保存在 Kubernetes Secret 中，不要放在 values 文件、文档和工单中。</block>
+  <block id="e859ffde93bab8da46b62c8b75c4aa89" category="section-title">Starburst 设置</block>
+  <block id="7bb7ea45d6bc8e8c4546d509f3bba456" category="paragraph">Starburst 分三部分在 Kubernetes 集群上运行。控制平面（release starburst-control）保存元存储并提供 Glue 兼容的 API，Iceberg 目录将其用作其目录服务。Starburst Enterprise（release starburst）运行一个协调器和两个 worker。LakeOps 在 Starburst Enterprise 上的其专属命名空间 lakeops 中运行。目录在 Helm 值中定义，并通过 helm upgrade 应用。</block>
+  <block id="40c7f069997c17497d2a2dfd88456efc" category="paragraph">版本。对于每个用例，请使用 Starburst Enterprise 2026.6.0 或更高版本。</block>
+  <block id="21f92a4da1b92d92afb5cc883879b8e4" category="inline-link">支持的 Kubernetes 要求</block>
+  <block id="3c69e4fd5d1705f7dcdadb2e1652120b" category="list-text">检查先决条件：您的 Starburst 版本支持的 Kubernetes 版本（请参阅<block ref="60a88dae2a14b4aa5c3ae6d4fff87a08" category="inline-link-rx"></block>；主实验室运行 1.30.14）、Helm 3.2.4 或更高版本（实验室使用 4.3.1）、用于后端数据库的外部管理 PostgreSQL（实验室在管理主机上运行，端口 5432）、用于 Starburst 映像的 Harbor 帐户以及 Starburst 许可证。为协调器和工作节点标记节点（实验室使用节点标签 coordinator 和 workers）。</block>
+  <block id="e303b502b7b0ed38d95e0123b2ec7181" category="list-text">在 PostgreSQL 服务器上，为控制平面创建数据库 metastore，并为 Starburst Enterprise 查询洞察创建数据库和用户。为 Harbor pull secret、许可证和数据库凭据创建 Kubernetes secret。</block>
+  <block id="7c5363b5110f0892848ab4302d3da014" category="list-text">使用 Helm 安装控制平面：release starburst-control，chart starburst-portal，两个副本，metastore.enabled=true，在 metastore 数据库中持久化。检查服务 starburst-control 是否在端口 8080 上响应。目录的 Glue API 端点为<block ref="db0fcbc6c4bd1d279bbc7196c395ffa2" prefix=" " category="inline-code"></block>，目录 ID 为 starburst-metastore。</block>
+  <block id="1c5cde3f61d7baa52547aec92173c97d" category="list-text">使用 Helm 安装 Starburst Enterprise：release starburst，image harbor.starburstdata.net/starburstdata/starburst-enterprise，在标记的节点上部署一个 coordinator 和两个 worker（coordinator 请求 3 个 CPU 和 12 GiB），query.maxConcurrentQueries=3，内置访问控制和用户数据库，存储在 PostgreSQL 中的 insights，并开启 Prometheus 指标。本实验使用纯 HTTP。固定镜像标签，以便升级是一项有意的更改。</block>
+  <block id="0db99b4f60b6b42b7f37d69e4f80d217" category="list-text">请等待协调器和两个工作节点处于运行状态。通过端口转发，调用 /v1/info：它必须返回 HTTP 200，并且集群必须报告 2 个工作节点。每次 helm 升级后执行相同的检查。</block>
+  <block id="e86794aadec2dc03e30b97f0b8891840" category="list-text">为数据网格用例添加 Iceberg 目录网格：控制平面端点的 Glue 元存储，具有路径样式访问和区域 us-east-1 的 StorageGRID S3 端点，以及仅限于存储桶 sbntapmesh 的 StorageGRID 用户的访问密钥。</block>
+  <block id="d7a51be7dbbf4fc8882f882a95d0fa9e" category="list-text">为数据联合用例添加 PostgreSQL 目录 risk_pg。它与只读的 PostgreSQL 角色 starburst_ro 连接，因此数据库所有者决定 Starburst 可以读取的内容。实验室还内置了 tpcds、tpch 和 jmx 目录。</block>
+  <block id="02441a699b54dac2be4a8073a2d57619" category="list-text">在 Starburst Web UI 中或通过 REST API 创建角色 wholesale_lending_analyst 和 retail_analyst。仅向 wholesale_lending_analyst 授予对 mesh 表的 SELECT 和 SHOW 权限；使 retail_analyst 无法访问。S3 权限不涵盖目录：只读身份能够删除目录中的表条目，因此请使用 Starburst 访问控制来限制目录操作。在多引擎测试中未配置或测试此目录级别限制。</block>
+  <block id="9833904eb0901983dd1f8167bef02c66" category="list-text">对于多引擎用例，构建 Spark 映像（使用 Iceberg 1.11.0 的 Spark 3.5.9，与 Starburst 相同的 Iceberg 版本）和 Flink 映像（使用 Iceberg 和 Hadoop S3 jar 的 Flink 1.20.5），将它们推送到镜像仓库并在其自己的命名空间中作为 pod 运行。Spark Operator 2.5.2 安装在命名空间 spark-operator 中，但测试以纯 pod 形式运行 Spark。</block>
+  <block id="c83805be21a581b8b2f364b22be2a317" category="list-text">在 Starburst Enterprise 2026.6.0 或更高版本上的 lakeops 命名空间中安装 LakeOps。</block>
+  <block id="2271ffd5cfd7ce3949a353ec575688fa" category="paragraph">此设置的限制：实验室使用纯 HTTP，并且 LakeOps PostgreSQL 没有持久卷。在生产环境中使用 HTTPS、持久存储和受控的升级路径。</block>
+  <block id="648308e72cf406ce586ac28b8936a0e3" category="section-title">StorageGrid 设置</block>
+  <block id="8cf395b079027215758c16b76f00ebd5" category="paragraph">网格有三个站点（dc1、dc2 和 dc3），一个租户帐户包含所有存储桶、组和用户。S3 和 STS 使用一个端点。这些步骤首先创建 ILM 放置，然后是存储桶，然后是为每个引擎提供所需最低权限的组和用户。</block>
+  <block id="1ad00d227284803e34c781707875a2e8" category="list-text">检查网格和端点。STS AssumeRole 需要 StorageGRID 12.0 或更高版本（实验室运行 12.1.0）。检查是否为租户启用了 S3 且 S3 端点是否应答，并记录租户帐户 ID。STS 使用与 S3 相同的端点和端口（实验室：10444）。在生产环境中，请在负载均衡器端点或网关节点的 HA 组上使用 HTTPS。</block>
+  <block id="75212510ed7eb613c8c0fcfc5ca5ed87" category="list-text">在 Grid Manager 中，创建三个 ILM 规则，全部使用双提交：iceberg-metadata 在每个站点保留一个完整副本（3 个副本），iceberg-data 在 3 个站点上放置 1 MB 或更大的数据文件，并使用 2&amp;#43;1 纠删码，而 iceberg-default 是兜底规则，为小文件和其他所有内容在每个站点保留一个完整副本。</block>
+  <block id="59f566b1c38c8fb051d70a5181cc4a9b" category="list-text">创建 ILM 策略 iceberg-policy，将最具体的规则放在最前面，将 catch-all 规则放在最后。对其进行模拟，然后将其激活。</block>
+  <block id="12fa9cc5f8f14ca2e6b2c53ecddb864f" category="list-text">在 Tenant Manager 中，创建存储桶 sbntapmesh（一致性级别 strong-global）、mx-iceberg（无对象锁定）和 lakeops-iceberg。在第一次加载之前，在 sbntapmesh 上设置策略标签 iceberg。Strong-global 需要所有站点都可达才能成功写入。</block>
+  <block id="040200626c3d364f88038e6a63ccaa48" category="list-text">在启用 Object Lock 的情况下创建存储桶 risk-golden，并在加载任何数据之前设置默认保留期（Governance，1 天），然后为工作副本创建不带 Object Lock 的存储桶 risk-branch。无法将 Object Lock 添加到现有存储桶。生产环境通常会使用保留期更长的 Compliance 模式。</block>
+  <block id="2462e2516f8f9bdccf39e8be3476165e" category="list-text">运行预检查：将 2 MB 对象放入 /data/ key，并确认网格接受它，并且 ILM 策略按设计放置它。</block>
+  <block id="eee6fcc0fc514df9ea657b1f1de9ab4b" category="list-text">对于多引擎用例，创建角色组 mx-g-starburst、mx-g-spark、mx-g-flink 和 mx-g-reader 以及组 mx-g-caller。每个角色组都有一个 S3 组策略，该策略具有对 mx-iceberg 的最低权限（Starburst 和 Spark 读取、写入和删除；Flink 读取和写入，不删除；reader 只读），以及一个 S3 信任策略，该策略指定了可以使用 sts:AssumeRole 承担该角色的一个用户。角色即为组，写为 urn:sgws:identity::&lt;account id&gt;:group/&lt;group name&gt;。不向角色组授予管理权限和成员。mx-g-caller 没有 S3 访问权限。</block>
+  <block id="af6e0c3dc62086d714d5307da9c02d8d" category="list-text">创建四个调用方用户 mx-starburst、mx-spark、mx-flink 和 mx-reader，每个用户仅是 mx-g-caller 的成员，且各有一个访问密钥。将每个密钥放入 Kubernetes 密钥中。检查每个密钥是否在单独执行 list、put、get 和 delete 操作时被拒绝。</block>
+  <block id="aa2924533c2c210c15b62babe23a5201" category="list-text">对于 LakeOps，创建一个组（其 S3 策略仅限于存储桶 lakeops-iceberg）、该组中的一个用户以及一个访问密钥，并将该密钥存储在命名空间 lakeops 中的 Kubernetes Secret 中。</block>
+  <block id="eb7ebd2b6f8d6041089d724a8589e11e" category="list-text">在接触引擎之前，使用 AWS CLI 验证 STS：带有 --endpoint-url、--role-arn 和 --role-session-name 的 aws sts assume-role 会返回一个有效期为 15 分钟至 12 小时的临时密钥。使用该密钥，检查每个角色的权限，并检查请求另一个引擎角色的调用者是否被拒绝并返回 AccessDenied。</block>
+  <block id="cef8ce7e8f4896a61970740adfa6aa80" category="list-text">开启审核日志，并检查每个请求是否指明了用户、代入的角色和会话名称。</block>
+  <block id="1ec657e0e9b4f97e3f29af2db7d14c80" category="paragraph">请记住这些要点。AssumeRole 是 StorageGRID 上唯一的 STS API。组成员身份更改会在延迟后生效，因此请在几分钟后重新测试。从信任策略中删除的用户在超过 10.5 分钟的时间内仍可能获取新凭据，因此请通过轮换或禁用其密钥来切断调用者。审核日志仅保存成功的请求，不保存被拒绝的请求。</block>
+  <block id="4aead490ac6cf4b2d149ee1593a17019" category="summary">解决方案验证及其测试结果。</block>
+  <block id="dc4e6722f891d414f0148defdd6594f1" category="doc">附录 D. 解决方案验证</block>
+  <block id="8b0727ec33c21cf27681703ca2b8df55" category="paragraph">有关解决方案验证和测试结果，请参见 <block ref="15e969ce6d09b9baf28c2bf456c92678" category="inline-link-macro-rx"></block>。</block>
+  <block id="beb7f606ac4b3b07b99601e24fd5b96e" category="summary">关于在 NetApp StorageGRID 上使用 Starburst 的最佳实践指南总结。</block>
+  <block id="08dcb5a966039c5d029eb9078da51706" category="paragraph">StorageGRID 为 Starburst lakehouse 提供了三种功能，可满足客户的要求。ILM 可以降低容量成本并保护数据，而无需团队管理放置。对象锁定可确保黄金副本免遭删除和覆盖。全局命名空间允许每个站点和每个引擎通过一个端点使用一个表，而无需协调副本。</block>
+  <block id="762619ca07469700a1b25920ac80ed81" category="paragraph">最重要的决策是在首次加载之前做出的：ILM 策略、对象锁定及其模式、一致性级别和每个引擎的标识。设计决策给出了各项设置、使用时机、原因以及各自的权衡。按结果分类的设计指导将步骤按风险、正常运行时间、规模、性能和实施速度进行分组，而规模调整和扩展指导则提供了规模调整输入和测量的起点。附录 A 给出了其背后的实验室结果。</block>
+  <block id="2b824a6db45300d35215ebc8996b8cfd" category="summary">在第一次加载之前做出的每个设计决策、我们推荐的内容、何时使用、为什么以及权衡。</block>
+  <block id="67fc50ccf2fb79e042062077960d836a" category="doc">设计决策</block>
+  <block id="7b0b64445fd80a3fc9b2995b6d406d24" category="paragraph">下面的每一行都是在首次加载前需要做出的决定：我们的建议、使用时机、原因以及成本。ILM 在写入对象时放置对象，并且只能在创建存储桶时启用 Object Lock，因此请先确定这些事项。</block>
+  <block id="5d30f54fc5f12894fd1afbf4d41c5969" category="cell">决策</block>
+  <block id="b309121652fd89c47a15135d8799683e" category="cell">我们的建议</block>
+  <block id="098576d35c2d491f4817320ed47b6aaa" category="cell">何时使用</block>
+  <block id="91164770fc34b877cc56ccaf61d6eee8" category="cell">为什么</block>
+  <block id="bda98160f99f6a66a4b303dc4d5cfcac" category="cell">权衡取舍</block>
+  <block id="e4cac7c4c3e635516c6a2db0b4f2cabb" category="cell">终结点和命名空间</block>
+  <block id="bbeb5472d9a9ebfeed24e63535e9c771" category="cell">每个受管表集一个存储桶，每个引擎的负载均衡器 HA 组上一个 HTTPS 端点。</block>
+  <block id="3d5d8d3bcd10ff5e1990d6bf23352a4b" category="cell">多个引擎或站点读取相同的表。</block>
+  <block id="c55a8eb53706d369cdf1cf06e1bcf2ce" category="cell">每个引擎使用一个表而不是每个站点的副本，只有一个位置用于证书和访问规则。两个站点端点处的客户端读取相同的对象（3,802 B，相同的 ETag）。</block>
+  <block id="313f8c1720abe6e417372e4592d060c7" category="cell">端点成为共享依赖项，因此请使用 HA 组并计划证书续订。</block>
+  <block id="8c38f9d61fbc4ed133d12c4c9553328e" category="cell">ILM 放置</block>
+  <block id="4e36b48c6b3f63bf8913ef4fd073242c" category="cell">每个站点将元数据和最大 1 MB 的文件保留为一个完整副本，并对超过 1 MB 的对象进行纠删编码（2{plus}1）。</block>
+  <block id="9744692083edce56268f732710dc720f" category="cell">一个包含小型元数据文件和大型数据文件的三站点网格。</block>
+  <block id="3ce2d19da747cfdb215bfc70766fe68a" category="cell">纠删码存储了约 1.5 倍的数据，而完整副本为 3 倍，小对象从中获益甚微。ILM 保留了每个元数据文件的三个副本，并使用纠删码对 12.48 MB 的数据文件进行了编码。</block>
+  <block id="8dcd3325d117e8e7a60aa1b5361938b1" category="cell">在首次加载之前设置策略：ILM 在写入对象时放置对象，稍后更改标记会使 ILM 重新评估现有对象。跨三个站点的 2{plus}1 在一个站点关闭时没有备用冗余。</block>
+  <block id="b813b7e69829d01637d3298c6b3f0900" category="cell">对象锁定模式</block>
+  <block id="cf9f4693232e2da7347583e30fe2063a" category="cell">创建具有默认保留时间的黄金存储桶时，启用对象锁定。在少数管理员可能需要变通时使用“治理”，在没有人可以覆盖时使用“合规”。</block>
+  <block id="36ca4fcbd610949d07b09dbf33936a34" category="cell">表文件必须在意外删除、故障管道或勒索软件中存活。</block>
+  <block id="7f8a390cb09e32bcec5fa11cf08fab68" category="cell">无法删除或覆盖锁定的版本。在治理模式下，缩短保留时间的请求被拒绝，而纯删除仅添加了删除标记。</block>
+  <block id="7feba171520b6a6981107857a0ef9d35" category="cell">在保留期结束之前，无法删除包括元数据在内的锁定文件，因此 DROP TABLE 和维护不会释放空间。将工作副本保存在单独的未锁定存储桶中。无法缩短设置过长的合规期。</block>
+  <block id="689e56411cdf63a8d1c2ea1bce935640" category="cell">一致性级别</block>
+  <block id="8e6d0908d865b4e50cc861d61496d955" category="cell">当每个站点必须同时看到每次写入时，请使用 strong-global。当表在站点关闭的情况下必须保持可写状态时，请使用 read-after-new-write 或 strong-site。</block>
+  <block id="55f83f225e2dcaec2192484645df69ac" category="cell">双活站点。</block>
+  <block id="8da784611864bc913a898f502cdedd35" category="cell">该级别决定每次写入有多少个站点参与。实验室存储桶使用了 strong-global。</block>
+  <block id="bb5a13627167dce7a191331801091d4e" category="cell">strong-global 需要所有站点都可访问，因此在站点中断期间写入可能会失败。在投入生产之前，请在某个站点停机的情况下测试写入。</block>
+  <block id="581ef5745ceac094bd5d03fd1eeadca9" category="cell">身份和 STS</block>
+  <block id="83ce3826b745875eac10dfd0b2a112c0" category="cell">为每个引擎提供自己的身份和具有其所需最低权限的 STS 角色，会话时间为 15 到 60 分钟。将审核日志发送到引擎无法写入的存储中。</block>
+  <block id="d936cfbabeac41d33e3a50244546bfbb" category="cell">几个引擎共享数据。</block>
+  <block id="c4083ea97d72051d5d80fa10085e5711" category="cell">在所有五次调用中，仅身份密钥被拒绝，Spark 和 Flink 续订了 15 分钟的会话且未出现故障，并且 7,801 个审计日志请求中的每一个都归因于一个引擎。</block>
+  <block id="521005901a7bd3ae7d08ba474bc73e2b" category="cell">更多要管理的角色。信任策略更改需要超过 10.5 分钟才能生效，因此请通过轮换或禁用其密钥来切断调用者。审核日志未记录拒绝，因此请使用引擎日志查看拒绝情况。</block>
+  <block id="6d8cae6d1de5556009f528d1b759cf3b" category="cell">并发写入程序</block>
+  <block id="4f701bc7f9ef89f8c8d1ddcfa2d287ed" category="cell">让 Starburst、Spark 和 Flink 写入同一个表，并在每个 writer 上设置 commit.retry.num-retries。从一个引擎创建每个表一次，并在所有引擎中使用同一个 Iceberg 版本（实验室中为 1.11.0）。</block>
+  <block id="f145a8f70859cffef371fabe71cb0c93" category="cell">多个引擎写入同一个表。</block>
+  <block id="2ed9a85630164d94ff8b8b97c95e740c" category="cell">第一次提交获胜，其他重试。四个并行插入没有导致行丢失或重复，同时 Spark 和 Flink 也在写入。</block>
+  <block id="6850194f8a9abce26803b58c7ea2dacf" category="cell">失败或重试的写入会遗留孤立文件（一次运行中产生 11 个孤立元数据文件，以及来自 Flink 的 5 个约 36 KB 的临时清单）。运行 remove_orphan_files，其保留时间应长于最长的写入时间（本指南中为 7 天）。</block>
+  <block id="9f9ba13acd9c0fe2b8dd9d359eea866e" category="cell">缓存节点</block>
+  <block id="f85b911e42167c47d6f265709052a08b" category="cell">仅当存储读取限制查询时，才添加具有缓存卷的网关节点。</block>
+  <block id="0fb09ea3d10db2199b794e0eacf097c6" category="cell">相同的文件被反复读取，并且 worker 具有备用 CPU。</block>
+  <block id="2b1814c34e5d1ab82995641e4618b814" category="cell">重复读取来自缓存，结果相同。</block>
+  <block id="d83fac1a3b5a699cffd13df0a1990592" category="cell">在实验室中，查询时间没有改变，因为工作节点使用了其 32 个核心中的大约 31 个。首先检查工作节点的 CPU。</block>
+  <block id="6d37474f67fbcf6b8525b7b7d8cf14f7" category="summary">指导按您需要的结果、较低风险、更长的正常运行时间、规模、性能和实施速度进行分组。</block>
+  <block id="c147a29f60198e7dee1dcb89f86c4e00" category="doc">设计指南（按结果）</block>
+  <block id="fb1f1dc3dfe39e1e5c9cbf555e4909c8" category="paragraph">本节根据您需要的结果对指导进行分组。该表将每个结果与其背后的 StorageGRID 功能以及附录 A 中的实验室证据联系起来，以下列表给出了步骤。</block>
+  <block id="cf73bd583f5ed553b755364fdbb932ce" category="cell">结果</block>
+  <block id="f5f538317159bf7ab174142b99a60984" category="cell">StorageGRID 提供的内容</block>
+  <block id="e1b0f0dbeef76e9b138eca4d88910ad5" category="cell">来自实验室的证据（附录 A）</block>
+  <block id="4991cffd9ae9d601af0595428525760f" category="cell">降低风险</block>
+  <block id="ed0582cf8c4c75c00c5d2614119bf7a0" category="cell">表文件上的对象锁定，以及在存储中为每个引擎强制执行的权限。</block>
+  <block id="14c39680efc46e3e757dec588bb61bad" category="cell">Object Lock 拒绝删除锁定版本并缩短其保留期。在所有五次调用中，仅身份密钥就被拒绝，并且 7,801 个审计日志请求中的每一个都归因于引擎。</block>
+  <block id="eabcc23b329051b5b92d25dfa253cbb5" category="cell">更高的正常运行时间</block>
+  <block id="8fb2bb129af90b45ad672497ae81e1d3" category="cell">ILM 将数据和元数据放置在每个站点，一个端点为所有站点提供服务。</block>
+  <block id="410acb496bff7507a3517d9f0a999007" category="cell">ILM保留了每个元数据文件的三个副本，并在三个站点上对12.48 MB的数据文件2{plus}1进行了纠删码处理。两个站点端点处的客户端读取了相同的对象（3,802 B，相同的ETag）。</block>
+  <block id="85a7cd587d6142dbfc1a4de05af7b75d" category="cell">扩展</block>
+  <block id="8ca54b2a664c05ba81d2f9449167b639" category="cell">一个最多 1 万亿个对象和 800 PB 的命名空间，以及表生成文件的自动压缩。</block>
+  <block id="97a310774937abdd65395bb7a49f9166" category="cell">四个并行插入没有导致行丢失或重复。LakeOps 将包含 10 个小文件的表压缩为 1 个文件，并将包含 36 个数据文件和 12 个删除文件的表压缩为 1 个具有相同 565 行的数据文件。</block>
+  <block id="8312a89ee3162b39d2c6a2648f827d6d" category="cell">CPU 和 GPU 引擎直接读取的一个 Iceberg 副本，以及用于重复读取的缓存节点。</block>
+  <block id="3a4ca5b1abc3235507ffb2be0239b7fe" category="cell">在比例因子为 200 的情况下，一个 A100 完成 22 个 TPC-H 查询的速度比一个 32 核 CPU 工作节点快 1.57 倍，在比例因子为 300 的情况下快 1.33 倍，在单个查询上最高快 6.58 倍。CPU 在八个查询上速度更快。</block>
+  <block id="fd55b50780c2e59e227a03cb1d891505" category="cell">实施速度</block>
+  <block id="3b6a667016e255009f4c2a5a2ecbbb95" category="cell">一个端点、一个目录和打开的 Iceberg 文件，因此每个引擎无需导出作业即可连接。</block>
+  <block id="e73a53dfcf71ae771b9fc676fe56472a" category="cell">Starburst、Spark 和 Flink 在一个存储桶中读取并写入一个表，并返回相同的计数和总和。由 CPU 版本写入的表由 GPU 版本读取。</block>
+  <block id="28bc59d71e75ecdf98ba1eda9f2450c0" category="list-text">*在数据之前创建存储。*创建存储分段、ILM 规则和策略，将其激活并在首次加载之前设置策略标记，因为 ILM 会在写入对象时放置对象。稍后更改标记会使 ILM 重新评估现有对象，这会增加时间和负载开销。</block>
+  <block id="0a2758477af3a2ddca930a2e01fd797d" category="list-text">*使用 Object Lock 保护黄金副本。*在创建存储桶时启用它，因为它无法添加到现有存储桶中。设置默认保留期，并检查版本控制是否显示为“已启用”。这样，普通删除仅会添加一个删除标记，而锁定版本将保持不变，因此不要将已接受的删除视为锁定失败。</block>
+  <block id="f3a41d00fec23e2ac06fa251a14320c9" category="list-text">*选择“治理”或“合规”以匹配您的保留规则。*当法规或政策规定任何人不得删除数据或缩短其保留时间时，请使用“合规”。任何用户都无法覆盖它，并且设置过长的期限也无法缩短。当您希望防止意外和不良管道，但仍需要退路时，请使用“治理”。具有绕过权限的用户可以覆盖它，因此请仅将该权限授予少数管理员。在这两种模式下，将保留时间设置为不超过您必须保留数据的时间。</block>
+  <block id="037f738e8b7ce8ee9ec6973a586f618f" category="list-text">*在锁定存储桶之前，请先规划好锁定的存储桶。*Object Lock 会锁定 Starburst 写入的每个文件（包括元数据），因此在保留期结束之前，DROP TABLE 和 Iceberg 维护无法将其删除。存储桶的 ILM 策略必须保留两个副本或一个纠删码副本，并包含第 0 天行和永久行。</block>
+  <block id="f6ea4c4c673dfe6682478d4e3bd38a2f" category="list-text">*将工作副本保存在单独的未解锁存储桶中。*分支存储桶不是备份，并且 Starburst 无法通过分支使用表，因为 Iceberg 元数据包含指向基础存储桶的绝对路径。在工作存储桶中使用 CTAS 制作工作副本。</block>
+  <block id="d783f2f57f49328264c5ad526a87471a" category="list-text">*为每个引擎赋予其独立的身份，并在存储端强制执行其权限。*Starburst 角色无法保护存储桶，因为任何拥有存储桶密钥的实体都可以读取或删除文件。为每个引擎使用 STS 角色和存储桶或组策略，为加载器、Starburst 和读取器使用单独的密钥，并将租户管理员密钥排除在所有引擎之外。</block>
+  <block id="d199aed66c53a3201c76a4890cd88f79" category="list-text">*使用短期凭据，并通过轮换或禁用其密钥来切断调用者。*仅凭身份密钥只能调用 AssumeRole 进行 15 到 60 分钟的会话，而 Spark 和 Flink 续期 15 分钟的会话未出现故障。在将用户从信任策略中移除后，新凭据在超过 10.5 分钟的时间内仍会继续颁发，因此请勿依赖信任策略的更改来切断调用者。</block>
+  <block id="03ee3bd7376938dccf0e0b73ca4c6e30" category="list-text">*在 Starburst 中的表级别进行授权。*使用 Web UI 或 REST API 并授予与作业匹配的角色。如果在目录上设置了 iceberg.security=allow-all，则 SQL GRANT ON TABLE 会失败。</block>
+  <block id="660e11f9729ebbb535468ca5b2a69ef2" category="list-text">*将审计线索置于引擎无法触及的地方。*审核日志指明了每个请求的用户、角色和会话，但其中（在实验室测试审核日志中 - 27,999 行）均未记录拒绝。使用引擎日志查看拒绝情况，并将审核日志发送到引擎无法写入的存储中。</block>
+  <block id="521dd4a39ef703ca04a7c4092eb5fe39" category="list-text">*使用 HTTPS 并将密钥保存在文件之外。*在 S3 端点上使用您自己的 CA 证书，将密钥保存在 Kubernetes 机密中，切勿保存在 values 文件、脚本或日志中，并计划密钥轮换。开启 Starburst 身份验证。</block>
+  <block id="742197a3fa96255a38edcef65a2fbb8e" category="list-text">*根据您需要承受的中断情况选择一致性级别。*双活站点将数据保留在每个站点上，但一致性级别决定在站点关闭时是否继续写入。strong-global 需要所有站点均可访问，因此在站点中断期间写入可能会失败。对于必须保持可写的表，请使用 read-after-new-write 或 strong-site，并在投入生产之前测试在一个站点关闭情况下的写入操作。</block>
+  <block id="4a9cce3028a235f73dbae1848135a45d" category="list-text">*为您的站点数量选择纠删码方案。*跨三个站点的 EC 2&amp;#43;1 能够承受一个站点的故障，但在该站点停机期间没有备用冗余，因此请在发生第二次故障之前修复发生故障的站点。在承诺节省容量之前，请检查真实的文件大小分布。</block>
+  <block id="d9ecf039591d8c9a9b2299ec73be07cb" category="list-text">*了解摄取行为。*Dual commit 在创建临时副本之后、最终 ILM 放置之前确认上传。Balanced 在摄取时尝试指定的 ILM 放置，但可以回退到临时副本。当必须在确认写入之前完成所需的放置时，请使用 Strict；否则，请通过对象元数据查找来确认最终放置。</block>
+  <block id="bab9a64046659c7a906899156b172a49" category="list-text">*将每个引擎放在负载均衡器后面的一个端点上。*在负载均衡器 HA 组上使用一个 S3 和 STS 端点，而不是单个存储节点，这样丢失一个网关节点就不会导致引擎停止。</block>
+  <block id="8e1d5f498bcd4f8b2addf71b1bcd9f4d" category="list-text">*请谨慎更改 ILM 策略。*克隆活动策略以进行更改，在激活之前对其进行模拟，并查看激活历史记录以了解谁更改了什么内容。每个存储桶使用一个策略标记，尽量少做更改，且应在空闲时段进行。</block>
+  <block id="6be4501f378d2e6f5a690882adeda67e" category="list-text">*将 ILM 与对象大小匹配。*使用等于匹配确切的存储桶，在纠删编码规则上保持 1 MB（或根据您的环境设置更大的大小）的阈值，并将最具体的规则放在最前面，将默认规则放在最后，因为第一个匹配的规则将生效。然后，元数据和小文件保留完整副本，每个站点一个。</block>
+  <block id="c49c70aad4aa932dc5a20c660b311fd6" category="list-text">*使用一个目录和一个表所有者。*将每个引擎指向同一个控制平面 Glue 目录，从一个引擎创建每个表一次，并在所有引擎中使用相同的 Iceberg 版本（实验室中为 1.11.0）。</block>
+  <block id="8ceb311a64e664b2b1e66c6c23ff00b5" category="list-text">*为并发写入器做好规划。*当两个写入器从同一个快照开始时，会在提交时发生冲突。第一个提交获胜，另一个重试。在每个写入器上设置 commit.retry.num-retries，保持写入简短，并在投入生产前一起测试这些写入器。在实验室中，来自 Starburst 的四个并行插入（同时 Spark 和 Flink 也在写入）没有导致行丢失或重复。</block>
+  <block id="5535185f7c95ab35c34386aab543c44c" category="list-text">*清理孤立文件。*写入失败或重试会留下没有任何快照使用的文件，而没有删除权限的引擎会留下更多此类文件。Flink 在实验室中没有删除权限，留下了 AccessDenied 警告和 5 个大约 36 KB 的临时清单。运行 remove_orphan_files，其保留时间应长于最长写入时间（本指南中为 7 天），或者授予引擎对其自身前缀的删除权限。</block>
+  <block id="c832f5cdc231ccd47eae10ef7429f3a6" category="list-text">*维护每个表。*按计划运行 optimize、expire_snapshots 和 remove_orphan_files。ILM 会永久保留数据，因此只有通过此维护才能释放空间。使快照过期会删除时间旅行，因此请保留所需窗口的快照。压缩许多小型插入操作，因为低于 1 MB 阈值的文件会存储为三个完整副本。</block>
+  <block id="97d0da706f123daafcf82d20ed8f3187" category="list-text">*使用 LakeOps 自动执行数据压缩。*为其提供专用的存储桶以及仅限于该存储桶的密钥，将该密钥保存在 Kubernetes secret 中，并使门户数据库持久化。规划器仅对表进行一次规划，因此在加载表后，请将协调器和工作节点一起重新启动。在行级删除后预计会出现删除文件：压缩应用了这些删除，并且在第二次重新启动后，清理操作删除了残留的删除文件。</block>
+  <block id="14eadf27a0e34a3b01567fbc09cc6cf6" category="list-text">*按工作负载选择引擎。*在规模因子 200 和 300 下，一个 A100 在大型连接和聚合方面击败了一个 32 核 CPU 工作节点（Q9 高达 6.58 倍，Q13 高达 4.38 倍）。在短查询和规模因子 100 下，CPU 的速度同样快或更快（0.94 倍）。两个引擎读取相同的 Iceberg 副本，因此您可以同时运行这两个引擎，并将每个查询路由到性能更好的引擎。</block>
+  <block id="63a0cc5b2d1a91c1e67db65c09d3a83f" category="list-text">*为 GPU 内存调整大小，而不仅仅是为核心。*需要超过 GPU 内存池的查询会在 GPU 上失败。实验室中的 A100 池为 38.87 GB。根据您计划使用的卡的内存池检查数据和联接大小。</block>
+  <block id="4ca51f84038e3ae133141c51eab4be54" category="list-text">*打开 GPU 执行，并检查其是否已打开。*在协调器上设置 gpu-execution=true 和 experimental.force-single-node-query=true，在每个 worker 上设置 task.gpu-execution.enabled=true，并请求 nvidia.com/gpu: 每个 worker 1 个。请勿在协调器上设置 worker 属性：否则 Starburst Enterprise 会在启动时失败。使用 EXPLAIN ANALYZE 查看计划的哪些部分在 GPU 上运行。为 GPU 节点添加标签并设置污点，以便只有 GPU 版本在该节点上运行。</block>
+  <block id="e3bff208268b2dc9d1d25657eb4eb0b6" category="list-text">*比较相同的查询。*比较两个引擎完成的查询的行数和已排序行的哈希值，并在时间旁边报告任何失败的查询。</block>
+  <block id="b9cd7854ce6ff81265e3fd483557db50" category="list-text">*当存储读取限制查询时，添加缓存节点。*在实验室中，重复读取来自缓存，结果相同，但查询时间没有改变，因为工作节点使用了其 32 个核心中的大约 31 个。在添加节点之前，请检查工作节点的 CPU 和存储节点负载。</block>
+  <block id="b37f52121c1153a5341281c679075f4f" category="list-text">*从存储向上构建。*首先创建存储桶、ILM 策略、端点和密钥，然后是目录和 Starburst，最后是其他引擎。最后添加 GPU 节点和 LakeOps。在下一层依赖它之前，可以先检查每一层。</block>
+  <block id="75ef386277468e1cb4df85fb7b964513" category="list-text">*在每个新网格上运行大块写入预检查。*在执行任何其他操作之前，将 2 MB 对象放置到数据键中，以便在首次加载之前显现拒绝大块写入的网络路径。</block>
+  <block id="4ef2548dc7cffa0c1deb6e213a2e4081" category="list-text">*安装 GPU 版本之前，请检查 Pod 网络。*如果 GPU 主机有多个网络接口，请确认每个节点上的 Pod 可以相互通信并连接到协调器，并且节点隧道使用快速接口。仅在每个节点就绪时安装。</block>
+  <block id="76ff1b42ce51691b29b2727829e74bd1" category="list-text">*在升级生产环境之前，请针对 Starburst Enterprise 检查每个 Iceberg 目录。*Starburst Enterprise 拒绝了两个在没有 s3.auth-type=IAM_ROLE 的情况下设置了 s3.iam-role 的目录，因此升级被回滚。添加该属性是预期的修复方法。在迁移到 2026.6.0 或更高版本之前，请运行相同的检查。</block>
+  <block id="0dae915de6c1fb02a83b6957e728de6c" category="list-text">*在自己的命名空间中尝试新版本。*LakeOps 在 Starburst Enterprise 2026.6.0 或更高版本上在自己的命名空间中运行。</block>
+  <block id="d4745b202b45d46589c2f21643d1ef04" category="summary">此参考架构演示如何在 Kubernetes 上使用 NetApp StorageGRID 作为 S3 对象存储运行 Starburst Enterprise，并使用五个用例进行端到端验证。</block>
+  <block id="af84f859bd7763ae907e808b03d140f0" category="paragraph">数据湖仓所有者需要一个受管理的数据副本，该副本可以保持受保护状态，保持可用性，无需重新设计即可扩展，并为多个引擎提供服务。此参考架构展示了如何使用 NetApp StorageGRID 作为 S3 对象存储在 Kubernetes 上运行 Starburst Enterprise Platform 以满足这些需求，并已通过端到端验证。三个 StorageGRID 功能承载了大部分价值：信息生命周期管理（ILM），它决定每个对象的存储位置以及写入时对它的保护方式；对象锁定，它阻止表文件被删除或覆盖，直到保留期结束；以及全局命名空间，它将多个站点呈现为一个存储桶和一个端点。除了只有 StorageGRID 具备的功能外，该设计还可以与 NetApp ONTAP S3 配合使用。“推荐的架构”、“设计决策”、“按结果划分的设计指南”和“规模估算和扩展指南”部分将实验室结果转化为您可以部署的设计：我们为生产推荐的内容、每种设置背后的决策以及如何调整其规模和进行扩展。附录 A 包含五个用例的证据：</block>
+  <block id="64e182e022ccf77d62968cd035268227" category="list-text">*使用 StorageGRID 全局命名空间和 ILM 策略的数据网格*：一个受管理的 Iceberg 表发布一次，其他团队即可就地读取。基于角色的访问控制决定了谁能看到它，ILM 规则决定了它的存储位置，并且不需要重复数据。</block>
+  <block id="1f0186e787bfbe05747a6033114bfb04" category="list-text">*风险分析中的数据联合*：一个 SQL 查询将 StorageGRID 上的 Iceberg 风险数据联接到实时 PostgreSQL 表中。无需 ETL（提取、转换、加载）作业，也无需复制，并且对象锁定可保护风险数据。</block>
+  <block id="474ddfd176161458150c60ec98096455" category="list-text">*对一个 Iceberg 数据副本的多引擎访问*：Starburst、Spark 和 Flink 都在一个 StorageGRID 存储桶中读写同一个 Iceberg 表。每个引擎都有自己的权限和短期凭据，并且审核日志会记录访问数据的引擎名称。</block>
+  <block id="b63b9b28c08a4216f58651845108f32b" category="list-text">*使用 Starburst LakeOps 自动维护表*：LakeOps 使用仅适用于该存储桶的密钥，将小型 Iceberg 文件合并到其自己的 StorageGRID 存储桶中。在实验室中，一个包含 10 个小文件的表变成了 1 个文件。第二个包含 36 次插入和 4 次删除的表也变成了 1 个数据文件，且具有相同的行。LakeOps 免除了 Iceberg 表维护中的繁重工作。</block>
+  <block id="cfb63247008d1d97b3d306198cc5fdf1" category="list-text">*借助 StorageGRID 实现 GPU 加速的 SQL 分析*：Starburst 在 NVIDIA GPU 上针对 StorageGRID 中的同一个 Iceberg 副本运行相同的 SQL，并获得匹配的结果。在 TPC-H 上，在比例因子为 200 时，一个 A100 完成 22 个查询的速度比一个 32 核 CPU 工作节点快 1.57 倍；在比例因子为 300 时，快 1.33 倍；在单个查询上，速度最高可达 6.58 倍。据观察，GPU 在处理复杂的连接、LIKE 操作和聚合时表现良好，而 CPU 在处理子查询时依然表现出色。</block>
+  <block id="4540f6aded14c2d4f0c597a04c11a62f" category="summary">本节展示了推荐用于生产的架构，并在每一层旁边展示了实验室所使用的内容。</block>
+  <block id="3d7e86901edfb5dd4ff831b110dc3454" category="doc">建议的架构</block>
+  <block id="c537b1c59701347a7925b448c622f5f3" category="paragraph">本节展示了我们推荐用于生产的架构，并在每一层旁边列出了实验室使用的架构。计算和网络是通用的：使用您已经运行 Kubernetes 的硬件。StorageGRID 层是特定的，因为下一节中的设计决策取决于它。下图显示了各层的连接方式，其后的两个表格列出了这些层。</block>
+  <block id="bc6a470f6fa6eb2357f7cd0715629620" category="image-title">推荐的架构：实验室使用的架构以及我们推荐的生产架构。</block>
+  <block id="7efc84b3e8dcb9c36a392a123e3781a7" category="image-alt">推荐的架构分为三层。顶层，Kubernetes、计算和网络：Starburst 支持的任何版本上的 Kubernetes、具有共享目录的一个协调器、根据规模估算和扩展指南确定规模的 CPU 工作节点、专用节点上的可选 GPU 工作节点、同一目录上的 Spark 和 Flink 等其他引擎、LakeOps 以及集群网络。中间层：负载均衡器 HA 组上的一个 HTTPS S3 和 STS 端点。底层，NetApp StorageGRID：全闪存节点上的三个或更多活动站点（实验室中的 dc1、dc2 和 dc3）的网格、ILM 规则、每个黄金存储桶上的对象锁定以及用于工作副本的未锁定存储桶、每个引擎具有一个 STS 角色的身份和审核日志，以及可选的缓存网关。每个方框都说明了实验室使用的内容以及我们推荐的生产环境配置。</block>
+  <block id="4b286cf0dcaa9c1bb735cf9056881ed1" category="cell">在实验室中使用</block>
+  <block id="e79a990c5c2299853e6dbeddef5d6ede" category="cell">推荐用于生产</block>
+  <block id="64bb89a7ddac463a660a50b0b34ae288" category="cell">主实验室（用例 1 至 4）：在三个 Ubuntu 22.04 工作服务器上运行 Kubernetes 1.30.14，每个服务器有 64 个逻辑 CPU，外加一个管理主机。GPU 测试（CPOC）：在四个 Lenovo SR630 服务器（每个 40 核）上运行 RKE2，外加一个用于 GPU 节点的 NVIDIA DGX A100。</block>
+  <block id="72225dfc0ffc1c4e8471c5824c2c63c2" category="inline-link">支持</block>
+  <block id="8eb174ee37579d38314b08fc2e667ecd" category="cell">Starburst<block ref="e2aca7fa297b573cfccdaaae962038de" category="inline-link-rx"></block> 的任何 Kubernetes 版本（在 Starburst 要求中为 1.26 至 1.37），每个节点有一个 Starburst pod。</block>
+  <block id="05a93419a613b96e0d02b1bd8a1e0762" category="cell">Starburst 版本</block>
+  <block id="5ea92278bdef66a08e540441385aa962" category="cell">主实验室：482-e.1（用例 1 至 3）和 483.0.0（LakeOps）。CPOC：2026.6.0（GPU 测试）。</block>
+  <block id="f2455908878a34eb32a24b958cb6ac87" category="cell">适用于每个用例的 Starburst Enterprise 2026.6.0 或更高版本：协调器、工作节点和 LakeOps 均使用同一版本。</block>
+  <block id="fc2f9d426ea852c6c614e2604f14f575" category="cell">协调器和目录</block>
+  <block id="224612f8692ecffb6758dcb8e896fe93" category="cell">在主实验室中，Starburst Enterprise 上有一个协调器。Starburst 控制平面 Glue API 目录由 Starburst、Spark 和 Flink 共享。</block>
+  <block id="c819094fcf2faa37b76ce49ecf37a112" category="cell">一个协调器位于其自己的节点上，每个引擎都有一个共享的 Glue API 目录。协调器大小：具有 64 至 256 GB RAM 和 16 至 64 核的专用节点（图表默认 60 Gi 和 16 CPU）</block>
+  <block id="463570a6ee20388f93ac06b83d75ec22" category="cell">CPU 工作线程</block>
+  <block id="05ae438e697ebaac7ae5203c337ccef6" category="cell">主实验室：两个工作节点。CPOC：一到四个工作节点，每个节点限制为 32 个核心。</block>
+  <block id="160be6b6deadb462316a92ea8b97d36f" category="cell">来自“规模估算和扩展指导”部分的工作节点数量。每个工作节点的内存：相同的节点类，每个工作节点上均相同（图表默认 100 Gi 和 16 CPU）。</block>
+  <block id="3d8d5715ba6f7e5fecc85735366b0c1a" category="cell">GPU 工作节点（可选）</block>
+  <block id="613c7f24b2281b389496fa3efff78163" category="cell">在 CPOC 环境中，DGX A100 上的一个 worker 使用其八个 A100 40 GB GPU（38.87 GB 内存池）之一，位于带有标签和污点的节点上。</block>
+  <block id="cde2cd702b191c31f5ec6d6ff2412c0c" category="cell">GPU 工作器示例使用 110 Gi、14 个 CPU 和一个 GPU。建议使用 Blackwell 或更高版本。</block>
+  <block id="e1c839365ca97f717f6ec150dee6b9ba" category="cell">跨节点的集群 Pod 网络。工作节点通过 S3 从 StorageGRID 读取数据。</block>
+  <block id="0634989e6134467073446e280d209f74" category="cell">使用最快的接口来处理 pod 和 S3 流量。在安装之前，请检查每个节点上的 pod 是否能够相互连通并连接到协调器。</block>
+  <block id="151afc5d4e322d08167592665fce0972" category="cell">其他引擎</block>
+  <block id="bb8409732bf3c9e4fb95fa4f4ba1c05b" category="cell">在主实验室中，Spark 3.5.9 和 Flink 1.20.5 与 Iceberg 1.11.0 在同一目录和端点上。PostgreSQL 作为实时源。</block>
+  <block id="e39f1e3a91eac0a96e36e6401a955914" category="cell">仅将您使用的引擎添加到同一个目录和端点，并使用一个 Iceberg 版本。</block>
+  <block id="f69f5edaa0b87ad10534726aa2c6b00b" category="cell">LakeOps</block>
+  <block id="c3ebc990d3a54fea107e82b828b2767c" category="cell">在主实验室中，LakeOps 位于其自己的命名空间中，具有自己的存储桶和仅限于该存储桶的密钥。</block>
+  <block id="5f64d2fd7f35d8e8f1da97cc3d23f0a6" category="cell">相同：自己的命名空间、存储桶和密钥，以及持久门户数据库。</block>
+  <block id="955db2be2a46c7c38465b88b2e99facd" category="cell">StorageGRID 层</block>
+  <block id="5174d1309f275ba6f275db3af9eb3e18" category="cell">Grid</block>
+  <block id="c842e667de8e69da9792ab31d8a31417" category="cell">主实验室：三个站点（DC1、DC2 和 DC3），每个站点有三个 SG5712 存储节点和一个 SG100 设备。GPU 测试（CPOC）：三个包含全闪存 SGF6212 和 SGF6112 节点的站点。</block>
+  <block id="45c64cecf63856844752cfd2861ef9ba" category="cell">全闪存节点上的三个或更多活动站点。结合所需的容错能力选择站点数量、纠删码方案和副本放置；三站点 2{plus}1 布局可容忍一个站点丢失。通过添加节点和站点进行扩展。</block>
+  <block id="2a6ba72e93aa7fa676d07973ed2716bb" category="cell">端点</block>
+  <block id="246861766bdd1b916e99fe66d9a0166d" category="cell">适用于所有引擎的一个 S3 和 STS 端点。</block>
+  <block id="1aa18785ee63282c938351cbde865808" category="cell">负载均衡器 HA 组上的一个 HTTPS 端点，带有您自己的 CA 的证书。</block>
+  <block id="45a63ab8cbf11a8d14e5315e7199fcbd" category="cell">ILM</block>
+  <block id="8df05bdc331cda39b8c1d004c65a6d9c" category="cell">策略 iceberg-policy 包含三个规则（元数据、数据、默认）。元数据和最大 1 MB 的文件在每个站点保留一个完整副本，较大的数据文件采用纠删码 2{plus}1。</block>
+  <block id="ee0a6860d19cf0e362a787ecb53e8461" category="cell">相同的规则，在第一次加载前有效。</block>
+  <block id="2d5022183048ae3636c192a3243d7b50" category="cell">对象锁定和存储桶</block>
+  <block id="24a5c5b5de8a95bace0ef2bd0e90897d" category="cell">在治理模式下具有对象锁定的金色存储桶，以及用于工作副本的单独的未锁定存储桶。</block>
+  <block id="aed31338a73b87e02e142c09618b0b31" category="cell">在保留规则所需的模式下，对每个具有默认保留期的金色存储桶启用对象锁定，并为工作副本提供一个未锁定的存储桶。</block>
+  <block id="b89c358d955b42dd2a48ce73e7f208d4" category="cell">身份和审核</block>
+  <block id="3e93547fdf045fccf200ff610feeda97" category="cell">每个引擎一个 STS 角色。审核日志记录了成功的 S3 请求，而不是被拒绝的请求。</block>
+  <block id="c85a5d613664f5ecc85575259a16a088" category="cell">每个引擎一个标识和 STS 角色，并且将审核日志传送到引擎无法写入的存储。收集引擎日志以监控被拒绝的尝试。</block>
+  <block id="6541279f875dff09ade3d1253d6d47c3" category="cell">缓存网关（可选）</block>
+  <block id="9407f6ec6706bc9bb6f601453ad1a4c8" category="cell">在 CPOC 环境中，一个网关节点具有 1.86 TB 缓存，用于 TPC-DS 和 TPC-H 运行。</block>
+  <block id="e29d1b3f8f7e4a1c9be2dd7d75a2be95" category="cell">仅当存储读取限制查询时才添加。</block>
+  <block id="f6286e8335b686365a5c763a56c45222" category="paragraph">下图显示了主实验室的网络，其中运行了用例 1 到 4。管理主机和三个 Kubernetes 工作服务器位于实验室网络（10.63.150.0/24）上，并使用三站点 StorageGRID 网格的 S3 端点（10.193.174.166，端口 10444）。GPU 用例在 NetApp CPOC 环境中运行，如附录 A 中 GPU 用例的 CPOC 网络图所示。</block>
+  <block id="276d1d033f5af0c450c21d59c2349be1" category="image-title">主要实验室网络连接：Kubernetes 服务器、管理主机和三站点 StorageGRID 网格。</block>
+  <block id="e644b6f5b7692453f1a4b29552c12405" category="image-alt">主实验室的网络连接，其中运行了用例 1 到 4，使用 NetApp 网络图标绘制。一个 Kubernetes 集群（版本 1.30.14，Ubuntu 22.04）在实验室网络 10.63.150.0/24 上拥有管理主机（master，10.63.150.131）和三个工作服务器。实验室网络连接到名为 TME WAN grid 的三站点 NetApp StorageGRID 12.1 网格的 S3 和 STS 端点<block ref="8702ed6d7788eb6b300c5201ea4f645c" prefix=" " category="inline-code"></block>。三个站点（DC1、DC2、DC3）中的每个站点都有三个 SG5712 存储节点。DC1 还有一个 SG100 管理节点和一个虚拟管理节点，DC2 有一个 SG100 管理节点，DC3 有一个 SG100 网关节点。网格网络每个站点有一个子网：10.193.174.0/24、10.193.204.0/24 和 10.193.205.0/24。</block>
+  <block id="ff5a7e45a36e077a454cc6bae826c25b" category="summary">确定 Starburst 和 StorageGRID 湖仓一体规模的输入，以及吞吐量和延迟如何随着 CPU 工作节点的增加而变化。</block>
+  <block id="87ce3dc2b33cab1dc031584a6c9a6de3" category="doc">规模估算和扩展指南</block>
+  <block id="ba7334d95ad15ac6d51fdf540fcfb0eb" category="paragraph">根据工作负载进行规模估算，而不仅仅是根据数据量。第一个表格列出了输入以及每个输入的起点。第二个表格显示了随着 CPU 工作节点的增加，吞吐量和延迟如何变化，您可以将其用作 Starburst 规模估算的起点。标记为［Starburst to provide］的值来自 Starburst 规模估算指南。</block>
+  <block id="8427eeb5e0bbee51a2ae446d38c33ba6" category="cell">规模估算输入</block>
+  <block id="ca5e72a2f6da36c72c4d05c2c9ec90ef" category="cell">它决定了什么</block>
+  <block id="178423ef49bdc26d4d030bd762282ab3" category="cell">起点</block>
+  <block id="abb85c34bf722aaafb5b02bd958bea1f" category="cell">并发查询流和您需要的 p95</block>
+  <block id="991cf13992e11ae57e3f9f685fd37b40" category="cell">CPU 工作线程数。</block>
+  <block id="6e084c006cbb576dfec0c9908e13b204" category="cell">请使用下面的扩展表。使用四个流时，p95 从一个工作节点上的 125.4 秒下降到四个工作节点上的 20.5 秒。</block>
+  <block id="07f90608842ea9c3272f0e90f85db40f" category="cell">最大连接或聚合</block>
+  <block id="8bcb04a06b8a3dd5a45a842973c908b0" category="cell">每个工作线程的内存，以及 GPU 内存（如果使用 GPU）。</block>
+  <block id="57e158ab5a7ee336de87a1107d791a56" category="cell">每个工作节点的内存：80GB 或更多。需要超过 GPU 内存池的查询会在 GPU 上失败，实验室中的 A100 池为 38.87 GB。</block>
+  <block id="6f634fa423173111de3997d60d33647d" category="cell">数据量和文件大小</block>
+  <block id="9039f50c242d91019ea1d033707d7828" category="cell">StorageGRID 容量和 ILM 大小阈值。</block>
+  <block id="b6ca96feb772c4b55c444a838f14ee2e" category="cell">大小不超过 1 MB 的文件在每个站点保留一个完整副本，较大的文件采用 2{plus}1 纠删码（数据量约为 1.5 倍，而不是 3 倍）。在承诺节省容量之前，请检查您的真实文件大小分布，并使用 LakeOps 压缩小文件。</block>
+  <block id="77369c4f9b1c337389f180e15f020171" category="cell">站点和您必须承受的故障</block>
+  <block id="27481b0e39fa5ae17d835417150f6cb3" category="cell">站点数量、纠删码方案和一致性级别。</block>
+  <block id="8e65f4fdd3c95079e40f3a9c62cee595" category="cell">跨三个站点的 2{plus}1 可承受一个站点的丢失。选择设计决策中所述的一致性级别。</block>
+  <block id="2dee9b3212ded01b0c388d81a6f5aec3" category="cell">保留期限</block>
+  <block id="fe57e914ee9a34832388ca21c954baae" category="cell">对象锁定模式，以及锁定版本的容量。</block>
+  <block id="5c8479589bf281ee643828024485f569" category="cell">将保留时间设置为不超过您必须保留数据的时间。锁定的文件（包括元数据）在保留期结束之前无法删除，因此请将其计入容量。</block>
+  <block id="234ae8d0bc05ab91096b1ae494f4e8a9" category="cell">引擎和写入器</block>
+  <block id="adf456fa944f9506b906e46cbdd44550" category="cell">STS 角色、提交重试和维护。</block>
+  <block id="e080e6d8ba848a194c82a3e59f567704" category="cell">每个引擎一个身份和 STS 角色，每个写入器上的提交重试，以及维护计划。在实验室中，四个并行写入器没有导致丢失或重复的行。</block>
+  <block id="1a77afa5ccfc71b0d707c9bdca5de4a1" category="cell">重复读取相同的数据</block>
+  <block id="d66ae36c082334fbe0df71b1a2ea4261" category="cell">是否添加缓存节点。</block>
+  <block id="d7959539d7a8e43a36497342e64cfa0b" category="cell">仅在存储读取限制查询时添加一个。在 TPC-DS 运行中，工作节点使用了 32 个核心中的约 31 个，并且 StorageGRID 的 CPU 使用率保持在 14% 以下，因此工作节点成为了限制因素。</block>
+  <block id="d0db2c1b39a8c5b9eaef1c2410a85a9f" category="cell">每小时查询，1 个流（两轮）</block>
+  <block id="99f4c269ba4032c7132cdbd9428945f5" category="cell">每小时查询数，4 个流</block>
+  <block id="dec9e23a002f1130e7dd11ed873574ff" category="cell">4 个数据流时的 p95（s）</block>
+  <block id="5d295ff6c0c6171e1c538698ce337000" category="cell">吞吐量 vs 1 个工作线程，4 个流</block>
+  <block id="cab4390447ef96835b3a040b6ecdca48" category="cell">300 和 303</block>
+  <block id="371bce7dc83817b7893bcdeed13799b5" category="cell">352</block>
+  <block id="94a8ce8fa87459233e9f3236d07d3919" category="cell">125.4</block>
+  <block id="3b5de6f7388e1efa989042ba1aa849ae" category="cell">1.0 倍</block>
+  <block id="4a89d0db9c5461f0fbce09940de49700" category="cell">461 和 528</block>
+  <block id="8757150decbd89b0f5442ca3db4d0e0e" category="cell">663</block>
+  <block id="8120475d7d710047ae35e075d832a48c" category="cell">78.9</block>
+  <block id="75b634e970563f96591cb5e535fd0246" category="cell">1.9 倍</block>
+  <block id="cec3b2a0207788e76d7699c13078690d" category="cell">717 和 836</block>
+  <block id="dae1c2944a81d8c07630c2529b81c0b6" category="cell">1,108</block>
+  <block id="b9c87c7aee2873223e452300e7563bf0" category="cell">27.5</block>
+  <block id="eceaee2e2261e5a8252beaf784b51c3f" category="cell">3.1 倍</block>
+  <block id="1d6ec0608c1a8bd870028ab5f62b05ac" category="cell">797 和 964</block>
+  <block id="2bba42e9da21ca0d6ab56b5480849fd1" category="cell">1,330</block>
+  <block id="7af459a733cfa191dfb88c80b06b6fca" category="cell">20.5</block>
+  <block id="08158d9c82bfe1799bb532f20100c15a" category="cell">3.8 倍</block>
+  <block id="b63718969bca51014b1337561a6a61b0" category="list-text">*添加工作节点以扩展计算。*随着每个工作节点的增加，吞吐量随之上升，而存储没有变化。从 3 个工作节点增加到 4 个工作节点时，四个流的吞吐量增加了 20%，一个流的吞吐量增加了 11% 到 15%，因此每个新增工作节点带来的增益在递减。当 p95 上升时添加工作节点，并在收益不再能弥补成本时停止添加。</block>
+  <block id="177ceec75c9dea32f6841c7b8461aa5d" category="list-text">*请仔细阅读单工作节点行。*在四个流的情况下，一个工作节点会超载（p95 125.4 s），因此 3.8 倍夸大了轻负载启动的增益。在一个流的情况下，四个工作节点的吞吐量是一个工作节点的 2.7 到 3.2 倍。</block>
+  <block id="6da0f6f6dd0f9606517507cedcdaa7f3" category="list-text">*添加 StorageGRID 节点和站点以提高容量和吞吐量。*端点和表保持不变。在 TPC-DS 运行中，worker 使用了 32 个核心中的约 31 个，而 StorageGRID 的 CPU 使用率保持在 14% 以下，因此在这种规模下，是 worker 设定了限制，而不是存储。</block>
+  <block id="fbc4bad3eef58af209f8076be9929bef" category="list-text">*随着工作节点的增加，请密切关注端点。*所有工作节点都通过同一个 S3 端点进行读取，因此在添加工作节点时，请检查端点和负载均衡器 HA 组的吞吐量。超过四个工作节点时的起点：</block>
+  <block id="cfe5dfee7c52b1be7118ed80f010ebcf" category="list-text">*按工作节点扩展 GPU 计算。*每个 GPU 工作节点使用一个 A100。相较于一个 CPU 工作节点的增益取决于数据大小：在比例系数为 100 时为 0.94 倍，在 200 时为 1.57 倍，在 300 时为 1.33 倍。从一个 GPU 工作节点开始，并在添加更多节点之前，根据 38.87 GB 内存池检查连接大小。</block>
+  <block id="38a96da9332fe3f8f999be86cc4ccced" category="paragraph">开始根据性能调整 StorageGRID 的规模。根据摄取和读取的聚合吞吐量、并发客户端流的数量，以及通过负载均衡器从客户端进入网格的网络带宽来调整网格规模。聚合吞吐量取决于存储节点和站点的数量，因此节点数量是主要的调节手段。旋转磁盘节点在中到大型对象大小下可提供强大的顺序吞吐量，因此当部署足够数量的节点时，它们可以满足带宽目标。只有当延迟目标或读取并发超出 HDD 可以提供的范围时，才需要全闪存节点。如果环境混合了吞吐量和延迟需求，混合节点是一个合理的折中方案。ILM 摄取行为和纠删码方案有助于提高性能。您可以将具有不同性能特性的节点与 ILM 规则相结合，随着时间的推移移动数据，从而创建具有多个性能层的解决方案。</block>
+  <block id="2bfc19ba25c27ce201e9a6000890e5bb" category="paragraph">然后在此性能基准之上规划容量大小。从可用容量开始：根据总数据集、计划生命周期内的增长率以及 ILM 策略的保护开销进行反推。4+2 或 6+3 等纠删码会增加约 1.5 倍的开销，而三副本复制会增加 3 倍。预留一定的余量，以便网格能够承受节点丢失并在不接近满载的情况下进行重建。较大的对象非常适合高密度旋转磁盘节点，因此对于大部分容量而言，HDD/FLASH 混合通常是经济高效的选择。</block>
+  <block id="77e3a7e8e0fd57661b4b8be17c3ad938" category="paragraph">对于增长，通过添加存储节点进行横向扩展可以同时增加容量和吞吐量，并实现线性扩展，这使其成为网格的常规路径。在支持且空间允许的情况下，通过向现有设备添加扩展架进行纵向扩展是高效的。</block>
+  <block id="471ace68129d5450b33f90758daf5707" category="summary">本节介绍了面临的挑战、解决方案、Starburst Enterprise 和 NetApp StorageGRID 的价值，以及构成该解决方案的技术。</block>
+  <block id="a53090883e0dddca9431cd699e96749a" category="paragraph">*挑战。*三股力量正在加大对企业数据的压力。有更多的数据分布在云、数据中心和 SaaS 中。有更多的法规，且数据驻留和审计规则限制了数据的自由移动。还有更多的 AI，这需要更大、更新、更受管控的数据集。数据团队需要从许多地方的数据中获得答案：其他团队的表、其他区域、对象存储和实时数据库。许多人还希望使用多个引擎。通常的响应是将数据复制到数据仓库、提取和 ETL 管道中。每个副本都会增加成本和延迟，可能会偏离其来源，并扩大可以访问数据的人员和密钥集。随着数据量的增长，这变得更难负担，也更难治理。</block>
+  <block id="85e2bb9fbdd92cab76f803f6a9b59beb" category="paragraph">*选项。*客户可以继续构建副本和管道，或从三个平台中选择一个。数据湖以低成本大规模存储所有数据类型，但其查询速度较慢，且其 BI 支持有限。数据仓库在结构化数据上运行快速的 SQL，但它既僵化又昂贵，且必须由 ETL 为其提供数据。云仓库又增加了额外的副本和出口成本。第三个平台是数据 Lakehouse：数据以开放表格式保留在共享对象存储的原处，顶部的 SQL 引擎连接各个数据源并强制实施访问控制。此解决方案采用 Lakehouse 路线。它保留数据的一个副本，需要该数据的人员和引擎都基于该副本进行工作。</block>
+  <block id="346c9bc8acdf89b436fb000034ed3886" category="paragraph">*解决方案。*Starburst Enterprise 在 Kubernetes 上运行，是 SQL 和访问层。NetApp StorageGRID 将 Iceberg 表存储为 S3 对象，并将三个站点呈现为一个端点背后的一个命名空间。下图显示了五个用例以及每个平台提供的价值。数字标记了测试中体现该价值的每个用例。</block>
+  <block id="9e6f40680e77633d48bfe028033ad7c0" category="image-title">Starburst 和 StorageGRID：五个用例以及每个平台提供的价值</block>
+  <block id="502952aabda710448676c5036aafdc68" category="image-alt">五个用例（1 数据网格、2 数据联合、3 多引擎、4 LakeOps 维护、5 GPU 分析）的概述，映射到它们所展示的 Starburst Enterprise 价值和 NetApp StorageGRID 价值。价值上的编号徽章指向附录 A 中展示该价值的用例。Starburst 价值包括基于角色的访问、就地查询、安全并发写入、CPU 或 GPU 上的相同 SQL 和结果、GPU 上更快的大型联接、自动压缩以及一个用于维护的门户。StorageGRID 价值包括跨站点的一个命名空间和端点、ILM 放置、对象锁定、每个引擎的权限和审核日志、CPU、GPU 和其他引擎的一个数据副本、全闪存节点、横向扩展、15 个 9 的持久性以及用于表维护的存储桶范围密钥。</block>
+  <block id="c5dececd25761316574b16ffad86eb2b" category="paragraph">*在业务中的角色。*Starburst 是分析师和应用程序连接、在 SQL 中提出问题并受到管理的统一平台。StorageGRID 是位于其底层以及 Spark 和 Flink 等其他引擎底层的客户自有存储，其放置和保护由策略设置。</block>
+  <block id="46de289852102cb5ac0dff8943d7e05e" category="paragraph">*对客户的价值。*</block>
+  <block id="86908a8b85f28f60641fde38ba0a8813" category="list-text">借助 Starburst：通过角色授予访问权限，查询在数据所在位置运行，并且一个 SQL 语句可以将对象存储与实时数据库连接起来。相同的 SQL 也在 GPU worker 上运行，结果与 CPU 运行相匹配。LakeOps 在后台压缩较小的 Iceberg 文件。</block>
+  <block id="9986e9edd4c63357098beb28373ad94e" category="list-text">借助 StorageGRID：一个命名空间和端点跨越三个站点，ILM 按规则放置文件，Object Lock 保护黄金副本，数据以开放格式保留在客户自己的 S3 存储中。CPU 和 GPU 引擎读取相同的 Iceberg 表。对于表维护，仅限于一个存储桶的密钥就足够了；另一个存储桶被拒绝。</block>
+  <block id="8b77aa6522ad42d5bf5e2cbaf92daf52" category="list-text">结合起来：在测试的用例中，消费者就地读取数据，因此在数据、引擎和使用者之间没有额外的复制或 ETL 步骤。</block>
+  <block id="f07f29a19b6b653710db13a32bad2898" category="paragraph">*客户获得的收益。*NetApp 和 Starburst 提供了四个价值主题。下面将每个主题与展示它的用例联系起来。这些数字是附录 A 中的用例编号，如上图所示。</block>
+  <block id="e54496f958b8802df63c043d93c2fb75" category="list-text">*就地查询数据。*在不移动数据的情况下获取洞察。用例 1（数据网格）和 2（数据联合）：分析师读取已发布的表，一条 SQL 语句即可将对象数据与实时数据库连接，无需复制或 ETL 步骤。</block>
+  <block id="f0f090d0fdb13bce51fd48058119cfbd" category="list-text">*对您的所有数据进行 AI 处理。*相同的 StorageGRID 数据用于 GPU 加速的 Starburst，无需第二个副本，且结果相同。在小型（200 GB 和 300 GB）数据集上，一个 NVIDIA A100 运行 22 个 TPC-H 查询的速度比一个 32 核 CPU 工作线程快 1.57 倍和 1.33 倍，而最繁重的连接和聚合查询（Q9）的运行速度最高可达 6.6 倍。用例 3（多引擎）显示了多个引擎在一个表上工作。</block>
+  <block id="f4625df7f26f78c1068b4b9c60d8e7d3" category="list-text">*高效扩展。*计算和存储分别增长。当查询需要更多算力时，在 Kubernetes 上添加 Starburst worker，当数据增长时，添加 StorageGRID 节点和站点，并使用相同的端点和表。在实验室中，有四个并发查询流，从一个 worker 增加到四个，吞吐量提高了 3.8 倍，而完美线性增益为 4 倍（规模估算和扩展指导）。表在增长时也保持快速：（用例 4）LakeOps 压缩将 10 个小文件合并为 1 个。</block>
+  <block id="169b4c0146bd559e1fea98472b385db8" category="list-text">*开放且受管。*基于可信的开放技术构建。S3 对象中的 Iceberg 表、基于角色的访问、每个引擎的权限和审计日志在用例 1（Data Mesh）和 3（多引擎）中展示。我们可以添加一个仅限于单个存储桶的密钥，用于表维护。</block>
+  <block id="059f7166cffae9148edf13c41307e1ea" category="paragraph">该解决方案有三层。Starburst Enterprise 是 SQL 和访问层。共享的 Iceberg 目录告诉每个引擎每个表所在的位置。NetApp StorageGRID 是保存表文件并决定每个文件放置位置及其保护方式的对象存储。对于 GPU 测试，在 CPU worker 旁边添加了一个计算选项：NVIDIA DGX A100 作为 GPU 节点加入相同的 Kubernetes 集群，并运行支持 GPU 的 Starburst 版本，该版本读取相同的 Iceberg 表。本指南针对每个用例均以 Starburst Enterprise 2026.6.0 或更高版本为目标。</block>
+  <block id="d0b91cb75ce36b799deb5888b883d384" category="paragraph">下图显示了解决方案的技术组件以及它们如何连接到 NetApp StorageGRID。</block>
+  <block id="c611d78e509ff571f05dae9bbcf71919" category="image-title">解决方案组件及其与 NetApp StorageGRID 的关系。</block>
+  <block id="b479ba2eb6569510022ea6b7bda7ce76" category="image-alt">组件图：分析师和 PostgreSQL 连接到 Kubernetes 上的 Starburst Enterprise，它使用控制平面 Glue API 目录，并通过一个 S3 和 STS 端点到达三个站点的 NetApp StorageGRID 网格；Spark 和 Flink 使用相同的目录和端点；Starburst LakeOps 在其自己的命名空间中，通过 Glue API 读取相同的控制平面目录，并使用存储桶范围的密钥通过 S3 压缩 StorageGRID 存储桶中的小文件。一个单独的虚线组（用例 3 性能测试）包含 CPU Worker、DGX A100 上的 GPU Worker 和 PostgreSQL 上的 Iceberg JDBC 目录，并通过 S3 和 STS 端点以及具有缓存卷的网关节点上的缓存端点通过 S3 读取 StorageGRID</block>
+  <block id="05bbb43b3d923283e0b6ffafd088f41f" category="section-title">组件</block>
+  <block id="214da6e3eeb8fa1c003095c0872992eb" category="list-text">*Kubernetes 上的 Starburst Enterprise。*协调器规划并授权每个查询，工作节点并行读取和连接数据。分析师和 BI 工具使用 SQL 进行连接。由 Helm 部署。</block>
+  <block id="1992ef97a1497a9ea10a97516673c029" category="list-text">*Starburst 控制平面和 Glue API 目录。*Glue API 是 Iceberg 目录的元存储。它还包含基于角色的访问规则（BIAC），允许一个目录为每个引擎提供服务。</block>
+  <block id="7022ac3aa67f92506a6ced162023ce5d" category="list-text">*Apache Iceberg 表。*表是 S3 存储桶中的开放表格式文件（数据、清单和元数据）。Starburst、Spark 和 Flink 通过共享目录读取和写入相同的表。这提供了一个副本和一个快照历史记录。</block>
+  <block id="d04c97a1aebf3be3b4d161c777956b10" category="list-text">*NetApp StorageGRID。*一个呈现单一 S3 命名空间的三站点网格（dc1、dc2 和 dc3）。将存储桶设置为强全局一致性，可使所有站点在确认写入之前达成一致。</block>
+  <block id="cccd3f88c1309b7ed637a2eb5da4bb90" category="list-text">*S3 和安全令牌服务（STS）端点。*一个地址为每个引擎提供 S3 和 STS 服务。在多引擎设置中，调用者密钥没有直接的 S3 权限。每个引擎都会交换其调用者凭据，以获取具有其角色权限的短期会话（15 到 60 分钟）。其他用例（包括 LakeOps）使用具有直接存储桶范围 S3 权限的密钥。</block>
+  <block id="3fc8dda09a40f479af25725439ec9a66" category="list-text">*信息生命周期管理（ILM）。*规则按存储分段、路径和大小放置对象。元数据和小型文件在每个站点获得一份完整副本，大型数据文件在三个站点上使用纠删码 2&amp;#43;1。</block>
+  <block id="166aa1698579639f078d32e0999962d4" category="list-text">*对象锁定和分支存储桶。*黄金存储桶上的对象锁定可防止表文件在保留期结束前被删除或覆盖。一个单独的、未锁定的分支存储桶用于存放工作副本。</block>
+  <block id="2819d30711b47c39e07baf9bac4ed0fa" category="list-text">*Spark、Flink 和 PostgreSQL。*Spark（批处理）和 Flink（流式传输）使用与 Starburst 相同的目录和端点。PostgreSQL 是一个实时源：Starburst 将其与 Iceberg 数据连接，并将过滤器下推至该源。</block>
+  <block id="64d0c68326ff91c641449d818fcf25dd" category="list-text">*Starburst LakeOps。*Iceberg 的表维护服务。带有 PostgreSQL 的门户、LakeOps 服务和目录 Starburst Enterprise Platform 在 Starburst Enterprise 上其自己的命名空间 lakeops 中运行。LakeOps 使用自己的存储桶 lakeops-iceberg 以及仅限于该存储桶的 StorageGRID 密钥。其任务包括压缩、孤立文件删除和悬空删除清理。在此参考架构（RA）中，测试了压缩和悬空删除清理。</block>
+  <block id="c835e2611d3b42549eb7c046c8863794" category="list-text">*审核日志。*在多引擎测试中，StorageGRID 审核日志标识了成功 S3 请求的用户、代入角色和会话名称，从而可以将其追溯到某个引擎。拒绝的请求未被记录，因此请收集引擎日志以监控被拒绝的尝试。</block>
+  <block id="9ca65afa4ad174b6509c193026c1fc9b" category="list-text">*GPU计算层。*NVIDIA DGX A100（8个A100 40 GB GPU）是 NetApp CPOC环境的RKE2集群中带有污点的GPU节点。NVIDIA GPU Operator公开其GPU，并且驱动程序保留在主机上。支持GPU的Starburst Enterprise 2026.6.0版本在其中运行，包含一个工作节点和一个A100。每个会话通过会话属性gpu_execution_enabled=true开启GPU执行。在此单节点模式下，一个查询在一个工作节点和一个GPU上运行。</block>
+  <block id="de98ec360e243470a74aa3b93f44b84c" category="section-title">组件如何协同工作</block>
+  <block id="685fad00c185c0218b9273d2145dab7a" category="list-text">*读取路径。*客户端向协调器发送 SQL。协调器检查角色，通过 Glue 目录解析表，并将拆分发送给工作节点。工作节点通过 S3 从 StorageGRID 读取 Iceberg 文件。</block>
+  <block id="c0d3d7c2fe28c03bc481e80cc1736042" category="list-text">*写入路径。*ILM 在写入时放置一个新文件。每次写入都作为新的 Iceberg 快照提交，因此其他引擎只能看到完整的提交。</block>
+  <block id="b4ae97133083692ce0937a9dc244837f" category="list-text">*联合查询。*协调器在一个语句中将来自 StorageGRID 的 Iceberg 数据与 PostgreSQL 行连接起来。它将过滤器下推到 PostgreSQL，因此只有匹配的行才会离开数据库。</block>
+  <block id="c7515fcd466f041ae43f273a1dbab5bc" category="list-text">*表维护路径。*目录 Starburst Enterprise 通过门户的兼容 Glue 的 API 解析表。该 LakeOps 服务计划对注册进行维护的每个表进行压缩。它通过 S3 重写同一存储桶中的小文件，并将结果报告给门户。规划器在第一次看到表时会查看一次，因此在加载表后，请一起重新启动 LakeOps 协调器和工作节点。</block>
+  <block id="1212932f55298fd6b306a42bfe9468ec" category="list-text">*GPU路径（GPU测试）。*会话设置gpu_execution_enabled=true，查询转到GPU版本。一个具有一个A100的工作节点运行整个查询，工作节点之间没有交换。它通过S3从StorageGRID读取与CPU工作节点相同的Iceberg文件，并比较两个版本的结果。在此测试中，CPU和GPU作为单独的版本运行以进行比较。在产品中，Starburst Enterprise根据计划和数据决定在GPU上运行多少查询，而GPU不支持的操作则在CPU上运行。Starburst需要至少24 GB的GPU内存，建议使用80 GB或更多。此处使用的A100 40 GB符合最低要求，但不符合推荐要求，因此结果不适用于80 GB卡。Warp Speed目录不会因GPU执行而受益。对于Iceberg和Hive，建议在工作节点SSD上进行文件系统缓存。</block>
+  <block id="69e5b9400c3abe74cec39c7ad0da8ffd" category="section-title">为何选择 StorageGRID 作为数据湖仓</block>
+  <block id="a83b024f9f00ef8bc336ddc68f7a5fee" category="paragraph">数据湖仓通常作为记录系统运行，随着其不断增长，会生成许多文件、清单和快照。这些是对该任务最重要的 StorageGRID 功能。设计决策将每一项与它所解决的客户问题联系起来，附录 A 显示了实验室测试涵盖的内容</block>
+  <block id="8f77f4d76ae7d1287d6c183b9a5c100b" category="list-text">*单个全局命名空间。*Lakehouse 会跨区域和数据中心分散。StorageGRID 将它们置于一个存储桶和一个端点之后，跨越多达 16 个双活站点，因此它们可以作为一个逻辑 Lakehouse 进行读取。</block>
+  <block id="9a0c1447f8b93f15f15a91d3e7935b33" category="list-text">*策略驱动的 ILM。*团队无需管理数据的存放位置、保护方式或保存时间。ILM 规则会在写入每个对象时为其决定这些事项。元数据可以保存为完整副本，每个站点一个，而大型数据文件则采用纠删码 2&amp;#43;1。</block>
+  <block id="b5a949b3d235b570e887eea47eed91bb" category="list-text">*持久性和安全性。*丢失 Parquet 文件或表元数据可能会导致代价高昂的恢复。StorageGRID 专为实现 15 个 9 的持久性而构建，因此 lakehouse 可以作为生产记录系统运行。</block>
+  <block id="ea964d1c74877606b7befdf38fb2838d" category="list-text">*双活多站点设计。*由于每个站点都处于活动状态，因此表元数据和文件将保持可用，而不依赖于单个站点或复杂的灾难恢复设置。在站点中断期间是否继续进行新写入取决于存储分段一致性级别：strong-global 需要每个站点都可访问，因此写入可能会失败。“设计决策”说明了如何进行选择。</block>
+  <block id="a0d95970074b408a1f65c0909371d619" category="list-text">*对象版本控制和对象锁定。*勒索软件、意外删除和错误的管道可能会以表级版本控制无法撤消的方式损坏关键数据集。在治理模式下使用对象锁定，缩短保留时间的请求会被拒绝，而普通删除只会添加删除标记，因此黄金副本得以保留。</block>
+  <block id="5a5cd1fd828e239903539232271b6659" category="list-text">*扩展。*随着表的增长，它们会生成大量文件。一个 StorageGRID 命名空间最多可容纳一万亿个对象和 800 PB，无需重新设计。</block>
+  <block id="43af043a21fdda462365086ba96a5b44" category="list-text">*快速读取和横向扩展。*查询引擎并行读取许多 Parquet 文件，因此存储应快速且易于扩展。StorageGRID 在全闪存节点上运行，并通过添加具有相同 S3 端点和相同 Iceberg 表的节点和站点进行扩展。用例 1 至 4 在 SG5712 存储节点的主实验室网格上运行。GPU 和缓存测试在 NetApp 中运行。在 NetApp 客户概念验证（CPOC）环境中，实验室网格使用全闪存 SGF6212 和 SGF6112 节点（请参阅附录 B 中的实验室硬件配置）。</block>
+  <block id="4eecdafeb5b4278c2d08476f9b9b8119" category="list-text">*用于重复读取的缓存节点。*当查询再次读取相同的 Parquet 文件时，具有缓存卷的 StorageGRID 网关节点可以提供服务，而无需返回到存储节点。S3 端点和表不会改变。在 CPOC 环境中，网关节点具有 1.86 TB 缓存。在 TPC-DS 和 TPC-H 运行中，重复读取来自缓存，结果相同，但查询时间没有改变。在 TPC-DS 运行中，Starburst 工作节点使用了 32 个核心中的约 31 个，而 StorageGRID 的 CPU 使用率保持在 14% 以下，因此决定查询时间的是工作节点，而不是存储。只有当存储读取限制了查询时，缓存才能提供帮助，因此在添加缓存之前，请检查工作节点的 CPU。</block>
+  <block id="5d17c85a9d70f5a8b635dc45870012ae" category="summary">基于 NetApp StorageGRID 的 Starburst 最佳实践指南版本历史记录。</block>
+  <block id="411b3df8dc8357db0a82cc1e433fe566" category="paragraph">文档发布时将添加版本历史记录。</block>
+  <block id="04b78fc48b1b8733ca6cbafb9019c019" category="sidebar">最佳实践指南：NetApp StorageGRID 上的 Starburst</block>
+  <block id="cdb5b06483f5a6a6911384e7cf73d37e" category="sidebar">基于 NetApp StorageGRID 的 Starburst 最佳实践</block>
+  <block id="925e279b930fa47e95cb3fc4c342b3c3" category="sidebar">基于 NetApp StorageGRID 的 Starburst 最佳实践指南</block>
+  <block id="eab45921676f697cfa5760d50876ba57" category="sidebar">附录 A. 用例和测试结果</block>
 </blocks>
